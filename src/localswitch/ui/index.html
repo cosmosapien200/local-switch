@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Switch</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%232ea043'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot" id="brand-dot"></span>Local Switch</div>
+  <nav class="tabs">
+    <a href="#live" data-page="live">Live</a>
+    <a href="#history" data-page="history">History</a>
+    <a href="#profiles" data-page="profiles">Profiles</a>
+    <a href="#settings" data-page="settings">Settings</a>
+  </nav>
+  <div class="spacer"></div>
+  <span class="pill" id="state-pill"><span class="dot" id="state-dot"></span><span id="state-text">connecting…</span></span>
+  <select id="switch-select" title="Profile to load"></select>
+  <button class="btn primary" id="switch-btn">Load</button>
+  <button class="btn" id="stop-btn">Stop</button>
+</header>
+
+<main>
+  <div id="banners"></div>
+
+  <!-- ============================================================ LIVE -->
+  <section class="page" id="page-live">
+    <div class="grid c4">
+      <div class="panel stat"><div class="label">Profile</div><div class="value" id="st-profile">—</div><div class="sub" id="st-profile-sub"></div></div>
+      <div class="panel stat"><div class="label">Requests this session</div><div class="value" id="st-requests">0</div><div class="sub" id="st-errors"></div></div>
+      <div class="panel stat"><div class="label">Tokens in / out this session</div><div class="value" id="st-tokens">0 / 0</div><div class="sub" id="st-tokens-sub"></div></div>
+      <div class="panel stat"><div class="label">Last request</div><div class="value" id="st-last">—</div><div class="sub" id="st-last-sub"></div></div>
+    </div>
+
+    <div class="grid c2 section">
+      <div class="panel">
+        <h2>Prefill speed <span class="muted small">tokens/s, per request, last 5 min</span></h2>
+        <div id="ch-prefill" class="chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Generation speed <span class="muted small">tokens/s, per request, last 5 min</span></h2>
+        <div id="ch-gen" class="chart"></div>
+      </div>
+    </div>
+
+    <div class="grid c4 section">
+      <div class="panel"><h3>CPU <span id="v-cpu" class="mono"></span></h3><div id="ch-cpu" class="chart"></div></div>
+      <div class="panel"><h3>RAM <span id="v-ram" class="mono"></span></h3><div id="ch-ram" class="chart"></div></div>
+      <div class="panel"><h3>GPU load <span id="v-gpu" class="mono"></span></h3><div id="ch-gpu" class="chart"></div></div>
+      <div class="panel"><h3>VRAM <span id="v-vram" class="mono"></span></h3><div id="ch-vram" class="chart"></div></div>
+    </div>
+
+    <div class="panel section">
+      <div class="row" style="margin-bottom:8px">
+        <h2 style="margin:0">Engine log</h2>
+        <span class="muted small" id="log-count"></span>
+        <div class="spacer"></div>
+        <input type="text" id="log-q" placeholder="Search…" style="width:220px">
+        <select id="log-level">
+          <option value="">All levels</option><option value="info">Info and above</option>
+          <option value="warn">Warnings and errors</option><option value="error">Errors only</option>
+        </select>
+        <label class="check small"><input type="checkbox" id="log-follow" checked> Follow</label>
+        <button class="btn small" id="log-pause">Pause</button>
+        <button class="btn small" id="log-clear">Clear view</button>
+      </div>
+      <div class="logbox" id="logbox"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ HISTORY -->
+  <section class="page" id="page-history">
+    <div class="row" style="margin-bottom:12px">
+      <h2 style="margin:0">History</h2>
+      <div class="spacer"></div>
+      <label class="muted small">Range</label>
+      <select id="hist-days"><option value="1">24 hours</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select>
+      <button class="btn small" id="hist-refresh">Refresh</button>
+    </div>
+    <div class="panel">
+      <h2>Per profile</h2>
+      <div class="tablewrap"><table class="data" id="hist-profiles"></table></div>
+    </div>
+    <div class="panel section">
+      <h2>Tokens per day <span class="muted small">input + output</span></h2>
+      <div class="legend" id="tokens-legend"></div>
+      <div id="ch-tokens" class="chart tall"></div>
+    </div>
+    <div class="panel section">
+      <div class="row" style="margin-bottom:8px">
+        <h2 style="margin:0">Sessions</h2>
+        <div class="spacer"></div>
+        <select id="sess-profile"><option value="">All profiles</option></select>
+      </div>
+      <div class="tablewrap"><table class="data" id="hist-sessions"></table></div>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="sess-more">Older sessions</button></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ PROFILES -->
+  <section class="page" id="page-profiles">
+    <div class="row" style="margin-bottom:12px">
+      <h2 style="margin:0">Profiles</h2>
+      <span class="muted small" id="profiles-dir"></span>
+      <div class="spacer"></div>
+      <button class="btn primary" id="new-profile">New profile</button>
+    </div>
+    <div id="profile-errors"></div>
+    <div class="profiles" id="profile-list"></div>
+  </section>
+
+  <!-- ============================================================ SETTINGS -->
+  <section class="page" id="page-settings">
+    <div class="grid c2">
+      <div class="panel">
+        <h2>General</h2>
+        <div class="form" id="settings-form">
+          <label class="k" for="s-startup">Startup profile</label>
+          <select id="s-startup"></select>
+          <div class="hint">Loaded when Local Switch starts (at login, with autostart on).</div>
+          <label class="k" for="s-autostart">Start at login</label>
+          <label class="check"><input type="checkbox" id="s-autostart"> <span class="muted small" id="s-autostart-path"></span></label>
+          <label class="k" for="s-restart">Restart after a crash</label>
+          <label class="check"><input type="checkbox" id="s-restart"> once, automatically</label>
+          <label class="k" for="s-grace">Drain grace</label>
+          <div><input type="number" id="s-grace" min="0" step="1"> <span class="muted small">seconds a running request may finish before a swap</span></div>
+          <label class="k" for="s-term">Stop timeout</label>
+          <div><input type="number" id="s-term" min="0.1" step="1"> <span class="muted small">seconds after SIGTERM before SIGKILL</span></div>
+          <label class="k" for="s-vram">VRAM release wait</label>
+          <div><input type="number" id="s-vram" min="0" step="1"> <span class="muted small">seconds to wait for GPU memory to free</span></div>
+          <label class="k" for="s-queue">Queue timeout</label>
+          <div><input type="number" id="s-queue" min="1" step="10"> <span class="muted small">seconds a request may wait for a model to load</span></div>
+          <label class="k" for="s-usage">Token counts</label>
+          <label class="check"><input type="checkbox" id="s-usage"> ask engines to report usage on streams</label>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Notifications</h2>
+        <div class="form">
+          <label class="k">Show</label>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="n-loading"> Loading</label>
+            <label class="check"><input type="checkbox" id="n-ready"> Ready</label>
+            <label class="check"><input type="checkbox" id="n-terminated"> Stopped</label>
+            <label class="check"><input type="checkbox" id="n-crashed"> Crashed / failed</label>
+            <label class="check"><input type="checkbox" id="n-warnings"> Warnings</label>
+          </div>
+        </div>
+        <h2 class="section">Storage</h2>
+        <div class="form">
+          <label class="k" for="r-req">Keep requests</label>
+          <div><input type="number" id="r-req" min="1"> <span class="muted small">days</span></div>
+          <label class="k" for="r-samples">Keep 2 s samples</label>
+          <div><input type="number" id="r-samples" min="1"> <span class="muted small">days, then per-minute averages</span></div>
+          <label class="k" for="r-logs">Keep engine logs</label>
+          <div><input type="number" id="r-logs" min="1"> <span class="muted small">most recent sessions</span></div>
+        </div>
+        <h2 class="section">Network</h2>
+        <div class="form">
+          <label class="k" for="s-host">Listen address</label>
+          <input type="text" id="s-host">
+          <label class="k" for="s-port">Port</label>
+          <div><input type="number" id="s-port" min="1" max="65535"> <span class="muted small">takes effect after restarting Local Switch</span></div>
+          <label class="k" for="s-origins">Allowed browser origins</label>
+          <input type="text" id="s-origins" placeholder="e.g. http://localhost:3000 (comma separated)">
+        </div>
+      </div>
+    </div>
+    <div class="row section"><button class="btn primary" id="settings-save">Save settings</button><span id="settings-msg" class="small"></span></div>
+
+    <div class="panel section">
+      <h2>Connect a client</h2>
+      <p class="muted" style="margin-top:0">Every profile is listed as a model. Picking one in the client loads it, stopping whatever runs now.</p>
+      <p><b>OpenCode, as an Ollama provider</b> (models are discovered automatically), in <code>opencode.json</code>:</p>
+      <pre class="snippet" id="snip-opencode"></pre>
+      <p><b>Any OpenAI-compatible client:</b> base URL <code id="snip-openai"></code>, any API key.</p>
+      <p><b>Any Ollama client:</b> host <code id="snip-ollama"></code>.</p>
+      <p class="small" id="lan-info"></p>
+      <p class="muted small" id="paths-info"></p>
+    </div>
+  </section>
+</main>
+
+<!-- profile editor -->
+<dialog id="editor">
+  <div class="dh"><b id="ed-title">Profile</b><div class="spacer"></div>
+    <label class="check small"><input type="checkbox" id="ed-yaml-mode"> Edit as YAML</label></div>
+  <div class="db">
+    <div id="ed-form" class="form">
+      <label class="k" for="f-id">Id</label><input type="text" id="f-id" placeholder="qwen-coder-128k">
+      <div class="hint">Lowercase letters, digits and dashes. This is the model name clients use.</div>
+      <label class="k" for="f-name">Name</label><input type="text" id="f-name" placeholder="Qwen coder, 128k context">
+      <label class="k" for="f-provider">Provider</label>
+      <select id="f-provider"><option value="llama.cpp">llama.cpp (llama-server)</option><option value="strata">Strata</option></select>
+      <label class="k" for="f-command">Command</label><textarea id="f-command" rows="6" class="mono" placeholder="~/llama.cpp/build/bin/llama-server -m ~/models/model.gguf --port 8101   or   ~/scripts/start.sh"></textarea>
+      <div class="hint">A bash command or a script path. It runs in its own process group; stopping ends the whole tree.</div>
+      <label class="k" for="f-endpoint">Endpoint</label><input type="text" id="f-endpoint" placeholder="http://127.0.0.1:8101/v1">
+      <div class="hint">Base URL the started server listens on. Profiles may share a port.</div>
+      <label class="k" for="f-health">Health URL</label><input type="text" id="f-health" placeholder="default: /health (llama.cpp) or /v1/models (Strata)">
+      <label class="k" for="f-upstream">Upstream model</label><input type="text" id="f-upstream" placeholder="default: the first model the engine lists">
+      <label class="k" for="f-context">Context length</label><div><input type="number" id="f-context" min="1" placeholder="tokens"> <span class="muted small">reported to clients (OpenCode uses it for compaction)</span></div>
+      <label class="k" for="f-timeout">Load timeout</label><div><input type="number" id="f-timeout" min="1"> <span class="muted small">seconds</span></div>
+      <label class="k">Capabilities</label>
+      <div class="row"><label class="check"><input type="checkbox" id="f-tools"> Tool calling</label><label class="check"><input type="checkbox" id="f-vision"> Images</label></div>
+    </div>
+    <textarea id="ed-yaml" rows="22" class="mono" style="display:none"></textarea>
+    <ul class="errlist" id="ed-errors"></ul>
+    <ul class="warnlist" id="ed-warnings"></ul>
+  </div>
+  <div class="df"><span class="muted small" id="ed-note"></span><div class="spacer"></div>
+    <button class="btn" id="ed-cancel">Cancel</button><button class="btn primary" id="ed-save">Save</button></div>
+</dialog>
+
+<!-- past session log -->
+<dialog id="logdlg">
+  <div class="dh"><b id="ld-title">Session log</b><div class="spacer"></div>
+    <input type="text" id="ld-q" placeholder="Search…" style="width:200px">
+    <select id="ld-level"><option value="">All levels</option><option value="warn">Warnings and errors</option><option value="error">Errors only</option></select>
+    <button class="btn small" id="ld-close">Close</button></div>
+  <div class="db"><div class="muted small" id="ld-info" style="margin-bottom:6px"></div><div class="logbox" id="ld-box" style="height:60vh"></div></div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
