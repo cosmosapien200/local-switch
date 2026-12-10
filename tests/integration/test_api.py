@@ -366,3 +366,25 @@ async def test_ui_is_served(paths):
         assert r.status_code == 200 and "Local Switch" in r.text
         r = await h.client.get("/")
         assert r.status_code == 200
+
+
+# ------------------------------------------------------------------ video parts
+async def test_video_needs_a_video_profile_and_is_expanded(paths):
+    import base64
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not installed")
+    write_settings(paths)
+    write_profile(paths, "text-only")
+    write_profile(paths, "seer", vision=True, video=True)
+    mp4 = paths.profiles_dir.parent / "c.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x120:d=2:r=10", "-pix_fmt", "yuv420p", str(mp4)], check=True)
+    part = {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + base64.b64encode(mp4.read_bytes()).decode(), "max_frames": 3}}
+    async with running(paths) as h:
+        r = await h.client.post("/v1/chat/completions", json={"model": "text-only", "messages": [{"role": "user", "content": [part]}]})
+        assert r.status_code == 400 and "does not take video" in r.json()["error"]["message"]
+        assert h.sup.state.value == "idle"
+        r = await h.client.post("/v1/chat/completions", json={"model": "seer", "max_tokens": 2, "messages": [{"role": "user", "content": [part]}]})
+        assert r.status_code == 200, r.text

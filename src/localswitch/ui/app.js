@@ -498,7 +498,7 @@ async function loadProfiles() {
   $("profile-list").innerHTML = profileViews.length ? profileViews.map((v) => {
     const p = v.profile;
     const running = s.profile_id === p.id && s.state !== "idle";
-    const caps = [p.tools ? "tools" : null, p.vision ? "images" : null, p.context ? `${num(p.context)} ctx` : null].filter(Boolean);
+    const caps = [p.tools ? "tools" : null, p.vision ? "images" : null, p.video ? "video" : null, p.context ? `${num(p.context)} ctx` : null].filter(Boolean);
     return `<div class="panel pcard">
       <div class="title"><span class="dot ${running ? s.state : ""}"></span>${esc(p.name)} <span class="tag">${esc(p.provider)}</span>${running ? `<span class="tag on">${esc(STATE_TEXT[s.state])}</span>` : ""}</div>
       <div class="meta mono">${esc(p.id)} · ${esc(p.endpoint)}${caps.length ? ` · ${esc(caps.join(", "))}` : ""}</div>
@@ -542,7 +542,7 @@ function openEditor(p, originalId) {
   $("ed-title").textContent = originalId ? `Edit ${originalId}` : "New profile";
   $("ed-yaml-mode").checked = false;
   showYaml(false);
-  fillForm(p || { provider: "llama.cpp", load_timeout_s: 600, tools: true, vision: false });
+  fillForm(p || { provider: "llama.cpp", load_timeout_s: 600, tools: true, vision: false, video: false });
   $("ed-errors").innerHTML = "";
   $("ed-warnings").innerHTML = "";
   $("ed-note").textContent = originalId && status?.supervisor.profile_id === originalId && status.supervisor.state !== "idle" ? "Changes apply the next time this profile loads." : "";
@@ -559,6 +559,7 @@ function formProfile() {
   }
   p.tools = $("f-tools").checked;
   p.vision = $("f-vision").checked;
+  p.video = $("f-video").checked;
   return p;
 }
 
@@ -573,6 +574,7 @@ function fillForm(v) {
   $("f-timeout").value = v.load_timeout_s ?? 600;
   $("f-tools").checked = v.tools ?? true;
   $("f-vision").checked = !!v.vision;
+  $("f-video").checked = !!v.video;
 }
 
 function showYaml(on) {

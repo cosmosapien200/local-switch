@@ -57,7 +57,7 @@ endpoint: http://127.0.0.1:8189/v1   # where the engine serves its OpenAI API
 context: 262144                      # shown to clients
 ```
 
-Optional fields: `tools` (default true), `vision` (default false), `load_timeout_s` (default 600), `health`, `upstream_model`.
+Optional fields: `tools` (default true), `vision` (default false), `video` (default false: OpenAI `video_url` parts with a data: or http(s) URL are sampled into up to 8 frames with ffmpeg and sent as pictures; set `max_frames` in the part for up to 32), `load_timeout_s` (default 600), `health`, `upstream_model`.
 Profiles can share a port. Changes are picked up live. Check them all with `localswitch check`.
 
 ## Connect OpenCode

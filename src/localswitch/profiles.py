@@ -39,6 +39,7 @@ class Profile(BaseModel):
     context: int | None = Field(None, gt=0)
     tools: bool = True
     vision: bool = False
+    video: bool = False     # video_url parts are turned into frames (needs vision)
 
     @field_validator("id")
     @classmethod
@@ -147,7 +148,7 @@ class Profile(BaseModel):
     def to_yaml(self) -> str:
         data = self.model_dump(exclude_none=True)
         defaults = Profile.model_fields
-        for key in ("load_timeout_s", "tools", "vision"):
+        for key in ("load_timeout_s", "tools", "vision", "video"):
             if data.get(key) == defaults[key].default:
                 data.pop(key)
         return yaml.dump(data, Dumper=_BlockDumper, sort_keys=False, allow_unicode=True, width=1000)

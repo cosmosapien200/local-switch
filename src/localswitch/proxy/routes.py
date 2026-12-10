@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
 from ..supervisor.supervisor import State, LocalSwitchError
 from .forward import OpenAIAdapter, ProxyCall, openai_error_body
+from .video import VideoError, expand_videos, video_parts
 from .ollama import OLLAMA_VERSION, OllamaChatAdapter, now_iso, ps_entry, show_entry, tag_entry
 
 if TYPE_CHECKING:
@@ -100,6 +101,14 @@ async def _openai_call(request: Request, upstream_path: str, endpoint_name: str)
     pid = resolve(core, model)
     if pid is None:
         return oai_error(404, "model_not_found", f"no profile named '{model}'. Available: {', '.join(core.profiles) or 'none'}")
+    if video_parts(body.get("messages")):
+        profile = core.profiles.get(pid)
+        if not (profile and profile.video):
+            return oai_error(400, "invalid_request", f"profile '{pid}' does not take video (set 'video: true' on a vision profile)")
+        try:
+            body = {**body, "messages": await expand_videos(body["messages"])}
+        except VideoError as e:
+            return oai_error(400, "invalid_request", str(e))
     adapter = OpenAIAdapter(body, upstream_path, core.settings.inject_usage)
     return ProxyCall(supervisor=core.supervisor, client=core.http, bus=core.bus, profile_id=pid, adapter=adapter,
                      endpoint_name=endpoint_name, auth_header=request.headers.get("authorization"))
