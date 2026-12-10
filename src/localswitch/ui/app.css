@@ -124,3 +124,5 @@ dialog .df { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 1
 .snippet { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; margin: 6px 0 0; }
 .toast { position: fixed; bottom: 18px; right: 18px; background: var(--text); color: var(--panel); padding: 9px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; z-index: 50; max-width: 420px; }
 .toast.show { opacity: .95; }
+.quit-note { max-width: 420px; margin: 18vh auto; text-align: center; color: var(--text); }
+.quit-note p { color: var(--muted, inherit); }

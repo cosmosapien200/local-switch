@@ -126,6 +126,11 @@ function route() {
   if (page === "live") redrawLive();
 }
 window.addEventListener("hashchange", route);
+// tab switches replace the history entry instead of adding one: a tab with one entry may close itself (see "ShuttingDown")
+document.querySelectorAll("nav.tabs a").forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault();
+  location.replace(a.getAttribute("href"));
+}));
 
 // ------------------------------------------------------------------ live page
 const WINDOW = 300;
@@ -231,8 +236,17 @@ function connectEvents() {
     const s = JSON.parse(e.data);
     if (s.session_id != null) live.samples.push(s);
   });
-  es.onerror = () => { $("state-text").textContent = "reconnecting…"; };
+  es.addEventListener("ShuttingDown", () => {
+    quitting = true;
+    es.close();
+    if (logSource) logSource.close();
+    window.close();   // allowed for a tab the app opened (one history entry); otherwise the notice below stays
+    setTimeout(() => { document.body.innerHTML = '<div class="quit-note"><h2>Local Switch has quit</h2><p>You can close this tab.</p></div>'; }, 300);
+  });
+  es.onerror = () => { if (!quitting) $("state-text").textContent = "reconnecting…"; };
 }
+let quitting = false;
+let logSource = null;   // the log stream, closed on quit
 
 // ------------------------------------------------------------------ log viewer
 const LOG_MAX = 5000;
@@ -320,6 +334,7 @@ async function connectLogs() {
   // Subscribe first and buffer, so no line falls between the snapshot and the stream.
   let early = [];
   const es = new EventSource("/ui/api/logs/stream");
+  logSource = es;
   es.addEventListener("log", (e) => {
     const l = JSON.parse(e.data);
     if (early) early.push(l); else addLogLines([l]);

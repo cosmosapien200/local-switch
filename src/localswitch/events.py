@@ -35,6 +35,11 @@ class StateChanged(Event):
 
 
 @dataclass(frozen=True)
+class ShuttingDown(Event):
+    """Local Switch is quitting (tray Quit, Ctrl+C, SIGTERM): open UI tabs close themselves."""
+
+
+@dataclass(frozen=True)
 class SwapStarted(Event):
     from_id: str | None
     to_id: str

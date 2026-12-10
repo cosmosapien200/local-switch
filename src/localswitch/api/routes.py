@@ -300,7 +300,7 @@ async def events(request: Request) -> StreamingResponse:
     """State, request, sample, profile and warning events. Log lines go to /logs/stream."""
     core = core_of(request)
     sub = core.bus.subscribe(types={"StateChanged", "SwapStarted", "LoadFinished", "EngineStopped", "Warning",
-                                    "RequestFinished", "ResourceSample", "ProfilesChanged", "SettingsChanged"}, maxsize=500)
+                                    "RequestFinished", "ResourceSample", "ProfilesChanged", "SettingsChanged", "ShuttingDown"}, maxsize=500)
 
     async def gen():
         try:

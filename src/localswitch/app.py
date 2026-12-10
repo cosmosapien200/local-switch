@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .config import Settings, load_settings, save_settings
-from .events import EventBus, ProfilesChanged, SettingsChanged, StateChanged, Warning_
+from .events import EventBus, ProfilesChanged, SettingsChanged, ShuttingDown, StateChanged, Warning_
 from .metrics.live import LiveBuffers
 from .metrics.sampler import Sampler
 from .notify import Notifier
@@ -365,6 +365,8 @@ def run_app(paths: Paths | None = None, *, tray: bool = True, verbose: bool = Fa
         stop_wait = asyncio.create_task(stop_requested.wait())
         await asyncio.wait({server_task, stop_wait}, return_when=asyncio.FIRST_COMPLETED)
         log.info("shutting down")
+        core.bus.publish(ShuttingDown())
+        await asyncio.sleep(0.3)   # let the UI's event streams deliver it before the server goes
         await core.shutdown()
         if core.server is not None:
             core.server.should_exit = True
