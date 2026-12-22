@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import orjson
@@ -431,6 +432,16 @@ async def session_detail(session_id: int, request: Request) -> Response:
     return ok(s)
 
 
+def session_logs(core: "Core", session: dict) -> dict[str, Path]:
+    """A session's existing log files by kind. Only ever files inside our own logs directory."""
+    path = session.get("log_file")
+    if not path and core.supervisor.session_id == session["id"] and core.supervisor._session_log_path:
+        path = str(core.supervisor._session_log_path)
+    logs_dir = core.paths.logs_dir.resolve()
+    files = {k: p.resolve() for k, p in (log_files(path) if path else {}).items()}
+    return {k: p for k, p in files.items() if logs_dir in p.parents}
+
+
 @router.get("/sessions/{session_id}/log")
 async def session_log(session_id: int, request: Request, q: str = "", level: str = "", offset: int = 0,
                       limit: int = 2000, tail: bool = True, kind: str = "", type: str = "") -> Response:
@@ -439,18 +450,12 @@ async def session_log(session_id: int, request: Request, q: str = "", level: str
     s = await core.store.session(session_id)
     if s is None:
         return err(404, "no such session")
-    path = s.get("log_file")
-    if not path and core.supervisor.session_id == session_id and core.supervisor._session_log_path:
-        path = str(core.supervisor._session_log_path)
-    files = log_files(path) if path else {}
+    files = session_logs(core, s)
     if not files:
         return err(404, "the log of this session is no longer kept")
     if kind not in files:
         kind = "text" if "text" in files else "structured"
-    # only ever read files inside our own logs directory
-    real = files[kind].resolve()
-    if core.paths.logs_dir.resolve() not in real.parents:
-        return err(403, "log path outside the logs directory")
+    real = files[kind]
     page = (max(0, offset), max(1, min(limit, 20000)), tail)
     if kind == "structured":
         data = await asyncio.to_thread(read_jsonl_file, real, q, level, type, *page)

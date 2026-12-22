@@ -192,14 +192,20 @@
 
     <div class="panel section" id="mcp-panel">
       <h2>Let your coding agent manage profiles (MCP)</h2>
-      <p class="muted" style="margin-top:0">Your agent can list, view, create and edit profiles, and change settings except the network ones. It can't load, stop or delete them.</p>
+      <p class="muted" style="margin-top:0">Your agent can list, view, create and edit profiles, find past sessions and download their logs, and change settings except the network and MCP ones. It can't load, stop or delete profiles.</p>
       <p><b>Server address</b> (streamable HTTP, no key): <a id="mcp-url" target="_blank" rel="noopener"><code></code></a></p>
       <p><b>Claude Code:</b></p>
       <pre class="snippet" id="snip-mcp-claude"></pre>
       <p><b>OpenCode</b>, merged into <code>opencode.json</code>:</p>
       <pre class="snippet" id="snip-mcp-opencode"></pre>
       <p><b>Other agents:</b> add a remote (HTTP) MCP server with the address above.</p>
-      <p>Then ask, for example: <i>"Create a Local Switch profile for ~/models/start_qwen.sh, like my existing Qwen one."</i></p>
+      <p>Then ask, for example: <i>"Create a Local Switch profile for ~/models/start_qwen.sh, like my existing Qwen one."</i> or <i>"Find the Strata sessions from the last 24 hours and compare their speeds."</i></p>
+      <div class="row">
+        <label class="muted small" for="s-mcp-link">Log download links expire after</label>
+        <input type="number" id="s-mcp-link" min="1" max="1440" step="1"> <span class="muted small">minutes</span>
+        <button class="btn small" id="mcp-save">Save</button><span class="small" id="mcp-msg"></span>
+      </div>
+      <p class="muted small">Applies to new links. Anyone who has a link can download that one log until it expires; stopped downloads can be resumed.</p>
     </div>
   </section>
 </main>

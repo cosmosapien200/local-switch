@@ -7,7 +7,7 @@ model. Items marked **GPU** load a model. Do them when no inference is running.
 
 ## 1. MCP server (`/mcp`): nothing has been run yet
 
-Only the syntax was checked. `src/localswitch/api/mcp.py` is new, and saving profiles and settings in `api/routes.py` was
+Only the syntax was checked. `mcp.py`, `mcp_logs.py` and `downloads.py` in `src/localswitch/api/` are new, and saving profiles and settings in `api/routes.py` was
 moved into functions shared with the web UI, so re-check those too.
 
 - [ ] The existing test suite still passes: `.venv/bin/python -m pytest tests -q`
@@ -25,8 +25,25 @@ Tools:
 - [ ] `create_profile` refuses an id in use, an id whose YAML file is broken, a missing script, a bad id, an unknown field
       and Local Switch's own port, each with a message an agent can act on
 - [ ] `update_profile` changes only the given fields; `null` resets one; a running profile keeps running
-- [ ] `update_settings` saves; it refuses `listen_host`, `listen_port`, `allowed_origins` and unknown names
+- [ ] `update_settings` saves; it refuses `listen_host`, `listen_port`, `allowed_origins`, `mcp` and unknown names
 - [ ] No tool call loads or stops a model
+- [ ] Wrong argument types, unknown enum values and out-of-range numbers give clear errors
+
+Log search (`list_sessions`):
+- [ ] The existing history database gets its new `profile_json` column on first start, and old sessions still show
+- [ ] New sessions show the command as it was when they ran, also after the profile is edited or deleted
+- [ ] Each filter alone and combined: `match` (plain and wildcard, with `match_in`), `provider`, `capabilities`, `since`/`until`
+      (ISO and ages like `24h`), `ended_by`, `log_format`, `include_without_logs`
+- [ ] Every `sort` key in both orders, `limit`/`offset`, and `total`; the running session is listed as `running`
+
+Log links (`get_log_link`):
+- [ ] The returned curl command downloads a file identical to the one on disk, for text and structured logs
+- [ ] Pause and resume: `curl --limit-rate 50k`, stop it, run the same command again; the result is identical
+- [ ] Resuming with a new link after the first expired, and resuming a finished download
+- [ ] A running session's log downloads cleanly while it grows
+- [ ] The link stops working after the set time and after a Local Switch restart; a changed or guessed token fails
+- [ ] An agent on another LAN machine gets a link with an address that works from there
+- [ ] Expiry field in the MCP panel: shows 10 by default, saves, refuses 0 and 1441; `update_settings` cannot change it
 
 Real agents:
 - [ ] Claude Code: the command shown in the UI connects, and it can create a working profile from a plain request

@@ -698,6 +698,8 @@ async function loadSettings() {
   $("snip-ollama").textContent = base;
   const mcp = status && status.mcp_path ? base + status.mcp_path : null;
   $("mcp-panel").style.display = mcp ? "" : "none";
+  $("s-mcp-link").value = s.mcp?.download_link_minutes ?? 10;
+  $("mcp-msg").textContent = "";
   if (mcp) {
     $("mcp-url").href = mcp;
     $("mcp-url").firstElementChild.textContent = mcp;
@@ -730,6 +732,15 @@ $("settings-save").onclick = async () => {
     $("settings-msg").innerHTML = `<span class="ok-text">Saved.</span>${r.restart_needed ? " Restart Local Switch to use the new address." : ""}`;
   } catch (e) {
     $("settings-msg").innerHTML = `<span class="err-text">${esc(e.message)}</span>`;
+  }
+};
+
+$("mcp-save").onclick = async () => {
+  try {
+    await api("PUT", "/settings", { mcp: { download_link_minutes: Number($("s-mcp-link").value) } });
+    $("mcp-msg").innerHTML = `<span class="ok-text">Saved.</span>`;
+  } catch (e) {
+    $("mcp-msg").innerHTML = `<span class="err-text">${esc(e.message)}</span>`;
   }
 };
 

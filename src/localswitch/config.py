@@ -33,6 +33,12 @@ class RetentionSettings(BaseModel):
     log_sessions: int = Field(50, ge=1)
 
 
+class McpSettings(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    # How long a log download link handed to an agent works.
+    download_link_minutes: int = Field(10, ge=1, le=1440)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -53,6 +59,7 @@ class Settings(BaseModel):
     favourites: list[str] = Field(default_factory=list)
     notifications: NotificationSettings = NotificationSettings()
     retention: RetentionSettings = RetentionSettings()
+    mcp: McpSettings = McpSettings()
 
     @field_validator("startup_profile")
     @classmethod

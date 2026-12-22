@@ -24,6 +24,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .api.downloads import DownloadLinks
 from .config import Settings, load_settings, save_settings
 from .events import EventBus, ProfilesChanged, SettingsChanged, ShuttingDown, StateChanged, Warning_
 from .metrics.live import LiveBuffers
@@ -56,6 +57,7 @@ class Core:
         self.bus = EventBus()
         self.ring = LogRing()
         self.live = LiveBuffers()
+        self.downloads = DownloadLinks()
         self.store = Store(paths.db_file)
         self.gpu = Gpu() if use_gpu else None
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(connect=10.0, read=None, write=60.0, pool=10.0),
@@ -233,6 +235,7 @@ class Core:
 
     # ---------------------------------------------------------------- server
     def build_app(self) -> FastAPI:
+        from .api.downloads import router as downloads_router
         from .api.mcp import router as mcp_router
         from .api.routes import router as ui_router
         from .proxy.routes import router as proxy_router
@@ -241,6 +244,7 @@ class Core:
         app.state.core = self
         app.include_router(ui_router)
         app.include_router(mcp_router)
+        app.include_router(downloads_router)
         app.include_router(proxy_router)
         if UI_DIR.is_dir():
             app.mount("/ui", StaticFiles(directory=UI_DIR, html=True), name="ui")

@@ -95,6 +95,8 @@ class Store:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.executescript(SCHEMA)
+        if "profile_json" not in {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}:
+            conn.execute("ALTER TABLE sessions ADD COLUMN profile_json TEXT")   # the profile as it was when the session started
         conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('schema_version', ?)", (str(SCHEMA_VERSION),))
         # sessions left open by an app crash or power loss
         conn.execute("UPDATE sessions SET ended_at = COALESCE(ready_at, started_at), end_reason = 'crash' WHERE ended_at IS NULL")
@@ -119,9 +121,10 @@ class Store:
             self._conn = None
 
     # ---- sessions (SessionSink) --------------------------------------------
-    async def open_session(self, profile_id: str, started_at: float) -> int | None:
+    async def open_session(self, profile_id: str, started_at: float, profile_json: str | None = None) -> int | None:
         def q() -> int:
-            cur = self._db().execute("INSERT INTO sessions(profile_id, started_at) VALUES(?, ?)", (profile_id, started_at))
+            cur = self._db().execute("INSERT INTO sessions(profile_id, started_at, profile_json) VALUES(?, ?, ?)",
+                                     (profile_id, started_at, profile_json))
             return int(cur.lastrowid)
         return await self._run(q)
 
@@ -244,6 +247,18 @@ class Store:
             sql += " ORDER BY s.started_at DESC LIMIT ?"
             args.append(max(1, min(limit, 1000)))
             return [dict(r) for r in self._db().execute(sql, args)]
+
+        return await self._run(q)
+
+    async def sessions_between(self, since: float | None = None, until: float | None = None) -> list[dict]:
+        """Every session started in the given time span, with its request and token totals."""
+        def q() -> list[dict]:
+            return [dict(r) for r in self._db().execute(
+                "SELECT s.*, COALESCE(r.requests, 0) AS requests, COALESCE(r.tokens_in, 0) AS tokens_in,"
+                " COALESCE(r.tokens_out, 0) AS tokens_out FROM sessions s LEFT JOIN"
+                " (SELECT session_id, COUNT(*) AS requests, SUM(COALESCE(tokens_in,0)) AS tokens_in,"
+                "  SUM(COALESCE(tokens_out,0)) AS tokens_out FROM requests GROUP BY session_id) r ON r.session_id = s.id"
+                " WHERE (? IS NULL OR s.started_at >= ?) AND (? IS NULL OR s.started_at <= ?)", (since, since, until, until))]
 
         return await self._run(q)
 

@@ -50,7 +50,7 @@ class LocalSwitchError(Exception):
 
 
 class SessionSink(Protocol):
-    async def open_session(self, profile_id: str, started_at: float) -> int | None: ...
+    async def open_session(self, profile_id: str, started_at: float, profile_json: str | None = None) -> int | None: ...
     async def set_log_file(self, session_id: int | None, log_file: str | None) -> None: ...
     async def mark_ready(self, session_id: int | None, ready_at: float) -> None: ...
     async def close_session(self, session_id: int | None, ended_at: float, reason: str, exit_code: int | None, log_file: str | None) -> None: ...
@@ -60,7 +60,7 @@ class NullSink:
     def __init__(self) -> None:
         self._n = 0
 
-    async def open_session(self, profile_id: str, started_at: float) -> int | None:
+    async def open_session(self, profile_id: str, started_at: float, profile_json: str | None = None) -> int | None:
         self._n += 1
         return self._n
 
@@ -514,7 +514,7 @@ class Supervisor:
             self._baseline_used = snap.mem_used if snap else None
 
         started_at = time.time()
-        sid = await self.sink.open_session(profile.id, started_at)
+        sid = await self.sink.open_session(profile.id, started_at, profile.model_dump_json(exclude_none=True))
         path = None
         if self.logs_dir is not None:
             stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(started_at))
