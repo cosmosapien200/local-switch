@@ -233,12 +233,14 @@ class Core:
 
     # ---------------------------------------------------------------- server
     def build_app(self) -> FastAPI:
+        from .api.mcp import router as mcp_router
         from .api.routes import router as ui_router
         from .proxy.routes import router as proxy_router
 
         app = FastAPI(title="Local Switch", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
         app.state.core = self
         app.include_router(ui_router)
+        app.include_router(mcp_router)
         app.include_router(proxy_router)
         if UI_DIR.is_dir():
             app.mount("/ui", StaticFiles(directory=UI_DIR, html=True), name="ui")

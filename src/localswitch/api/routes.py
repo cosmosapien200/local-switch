@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from .. import __version__
 from ..config import Settings
 from ..events import LogLine
-from ..profiles import ID_RE, Profile, check_profile, format_validation_error
+from ..profiles import ID_RE, Check, Profile, check_profile, format_validation_error
 from ..store.logs import LEVELS, log_files, logs_size, read_jsonl_file, read_log_file
 from ..supervisor.supervisor import LocalSwitchError
 
@@ -87,6 +87,7 @@ async def status(request: Request) -> Response:
         "profile_errors": core.profile_errors,
         "settings_error": core.settings_error,
         "base_url": core.settings.base_url,
+        "mcp_path": "/mcp",
         "lan_urls": lan_urls(core.settings),
         "gpu": {"available": bool(core.gpu and core.gpu.available), "error": core.gpu.error if core.gpu else "disabled"},
         "tray": {"available": core.tray_available, "note": core.tray_note},
@@ -121,7 +122,7 @@ async def stop(request: Request) -> Response:
 
 
 # ------------------------------------------------------------------------ profiles
-def _profile_view(core: "Core", p: Profile) -> dict:
+def profile_view(core: "Core", p: Profile) -> dict:
     others = {k: v for k, v in core.profiles.items() if k != p.id}
     c = check_profile(p, others, core.settings.listen_port)
     return {"profile": p.model_dump(), "yaml": p.to_yaml(), "warnings": c.warnings, "errors": c.errors,
@@ -132,11 +133,11 @@ def _profile_view(core: "Core", p: Profile) -> dict:
 async def profiles(request: Request) -> Response:
     core = core_of(request)
     core.reload_profiles()
-    return ok({"profiles": [_profile_view(core, p) for p in core.profiles.values()], "errors": core.profile_errors,
+    return ok({"profiles": [profile_view(core, p) for p in core.profiles.values()], "errors": core.profile_errors,
                "dir": str(core.paths.profiles_dir)})
 
 
-def _parse_profile(body: Any) -> tuple[Profile | None, str | None]:
+def parse_profile(body: Any) -> tuple[Profile | None, str | None]:
     if not isinstance(body, dict):
         return None, "body must be a JSON object"
     if "yaml" in body:
@@ -163,7 +164,7 @@ async def validate_profile(request: Request) -> Response:
         return bad
     core = core_of(request)
     body = await body_json(request)
-    p, error = _parse_profile(body)
+    p, error = parse_profile(body)
     if p is None:
         return ok({"ok": False, "errors": [error], "warnings": []})
     original = body.get("original_id") if isinstance(body, dict) else None
@@ -174,6 +175,30 @@ async def validate_profile(request: Request) -> Response:
     return ok({"ok": c.ok, "errors": c.errors, "warnings": c.warnings, "yaml": p.to_yaml(), "profile": p.model_dump()})
 
 
+def check_new_profile(core: "Core", p: Profile, existing: str | None) -> Check:
+    """Check a profile about to be saved as new (existing=None) or over the profile `existing`."""
+    return check_profile(p, {k: v for k, v in core.profiles.items() if k != existing}, core.settings.listen_port)
+
+
+def apply_profile(core: "Core", p: Profile, existing: str | None) -> tuple[int, dict]:
+    """Check and save a profile, renaming `existing` when the id differs. Returns (HTTP status, body)."""
+    c = check_new_profile(core, p, existing)
+    if not c.ok:
+        return 422, {"error": "; ".join(c.errors), "errors": c.errors, "warnings": c.warnings}
+    sup = core.supervisor
+    if existing is not None and p.id != existing and sup.state_profile_id == existing and sup.state.value != "idle":
+        return 409, {"error": "stop the profile before renaming it"}
+    try:
+        core.profile_store.save(p, original_id=existing)
+    except OSError as e:
+        return 500, {"error": f"could not save: {e}"}
+    core.reload_profiles()
+    if existing is not None and p.id != existing:
+        core.set_favourite(existing, True, renamed_to=p.id)
+    return 200, {"ok": True, "id": p.id, "warnings": c.warnings,
+                 "note": "changes apply the next time this profile loads" if sup.state_profile_id == p.id else ""}
+
+
 @router.put("/profiles/{profile_id}")
 async def put_profile(profile_id: str, request: Request) -> Response:
     """Create (profile_id = 'new') or update a profile; the id inside the body may rename it."""
@@ -181,28 +206,14 @@ async def put_profile(profile_id: str, request: Request) -> Response:
         return bad
     core = core_of(request)
     body = await body_json(request)
-    p, error = _parse_profile(body)
+    p, error = parse_profile(body)
     if p is None:
         return err(422, error or "invalid profile", errors=[error])
     creating = profile_id == "new"
     if not creating and profile_id not in core.profiles:
         return err(404, f"no profile named '{profile_id}'")
-    others = {k: v for k, v in core.profiles.items() if creating or k != profile_id}
-    c = check_profile(p, others, core.settings.listen_port)
-    if not c.ok:
-        return err(422, "; ".join(c.errors), errors=c.errors, warnings=c.warnings)
-    if not creating and p.id != profile_id and core.supervisor.state_profile_id == profile_id \
-            and core.supervisor.state.value != "idle":
-        return err(409, "stop the profile before renaming it")
-    try:
-        core.profile_store.save(p, original_id=None if creating else profile_id)
-    except OSError as e:
-        return err(500, f"could not save: {e}")
-    core.reload_profiles()
-    if not creating and p.id != profile_id:
-        core.set_favourite(profile_id, True, renamed_to=p.id)
-    return ok({"ok": True, "id": p.id, "warnings": c.warnings,
-               "note": "changes apply the next time this profile loads" if core.supervisor.state_profile_id == p.id else ""})
+    status, data = apply_profile(core, p, None if creating else profile_id)
+    return ok(data, status)
 
 
 @router.put("/profiles/{profile_id}/favourite")
@@ -245,6 +256,29 @@ async def get_settings(request: Request) -> Response:
                "path": str(core.paths.config_file)})
 
 
+def apply_settings(core: "Core", changes: dict) -> tuple[int, dict]:
+    """Merge changes into the settings and save them. Returns (HTTP status, body)."""
+    merged = core.settings.model_dump(mode="json")
+    for k, v in changes.items():
+        if isinstance(v, dict) and isinstance(merged.get(k), dict):
+            merged[k] = {**merged[k], **v}
+        else:
+            merged[k] = v
+    try:
+        new = Settings.model_validate(merged)
+    except ValidationError as e:
+        return 422, {"error": format_validation_error(e)}
+    sp = new.startup_profile
+    if sp not in ("none", "last") and sp not in core.profiles:
+        return 422, {"error": f"startup_profile: no profile named '{sp}'"}
+    restart_needed = (new.listen_host, new.listen_port) != (core.settings.listen_host, core.settings.listen_port)
+    try:
+        core.save_settings(new)
+    except OSError as e:
+        return 500, {"error": f"could not save: {e}"}
+    return 200, {"ok": True, "restart_needed": restart_needed}
+
+
 @router.put("/settings")
 async def put_settings(request: Request) -> Response:
     if (bad := require_json(request)) is not None:
@@ -253,25 +287,8 @@ async def put_settings(request: Request) -> Response:
     body = await body_json(request)
     if not isinstance(body, dict):
         return err(400, "body must be a JSON object")
-    merged = core.settings.model_dump(mode="json")
-    for k, v in body.items():
-        if isinstance(v, dict) and isinstance(merged.get(k), dict):
-            merged[k] = {**merged[k], **v}
-        else:
-            merged[k] = v
-    try:
-        new = Settings.model_validate(merged)
-    except ValidationError as e:
-        return err(422, format_validation_error(e))
-    sp = new.startup_profile
-    if sp not in ("none", "last") and sp not in core.profiles:
-        return err(422, f"startup_profile: no profile named '{sp}'")
-    restart_needed = (new.listen_host, new.listen_port) != (core.settings.listen_host, core.settings.listen_port)
-    try:
-        core.save_settings(new)
-    except OSError as e:
-        return err(500, f"could not save: {e}")
-    return ok({"ok": True, "restart_needed": restart_needed})
+    status, data = apply_settings(core, body)
+    return ok(data, status)
 
 
 @router.get("/autostart")

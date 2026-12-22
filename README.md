@@ -86,6 +86,24 @@ Other clients: use `http://127.0.0.1:8090/v1` as an OpenAI base URL (any API key
 Other clients: use `http://127.0.0.1:8090/v1` as an OpenAI base URL (any API key, model = profile id), or
 `http://127.0.0.1:8090` as an Ollama host.
 
+## Let your coding agent manage profiles (MCP)
+
+Local Switch is also an MCP server, at `http://127.0.0.1:8090/mcp` (streamable HTTP). For Claude Code:
+
+```bash
+claude mcp add --transport http --scope user local-switch http://127.0.0.1:8090/mcp
+```
+
+For OpenCode v2, in `opencode.json`:
+
+```json
+{ "mcp": { "servers": { "local-switch": { "type": "remote", "url": "http://127.0.0.1:8090/mcp" } } } }
+```
+
+Tools: `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `get_settings`, `update_settings` (not the network
+settings). It can't load, stop or delete a profile. A profile holds a shell command, so anyone who can reach the port can
+add one that runs when it is loaded; keep that in mind when listening on `0.0.0.0`.
+
 ## Commands
 
 | Command | Does |

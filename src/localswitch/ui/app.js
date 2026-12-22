@@ -696,6 +696,14 @@ async function loadSettings() {
   $("snip-opencode").textContent = JSON.stringify({ $schema: "https://opencode.ai/config.json", provider: { ollama: { options: { baseURL: `${base}/v1` } } } }, null, 2);
   $("snip-openai").textContent = `${base}/v1`;
   $("snip-ollama").textContent = base;
+  const mcp = status && status.mcp_path ? base + status.mcp_path : null;
+  $("mcp-panel").style.display = mcp ? "" : "none";
+  if (mcp) {
+    $("mcp-url").href = mcp;
+    $("mcp-url").firstElementChild.textContent = mcp;
+    $("snip-mcp-claude").textContent = `claude mcp add --transport http --scope user local-switch ${mcp}`;
+    $("snip-mcp-opencode").textContent = JSON.stringify({ mcp: { servers: { "local-switch": { type: "remote", url: mcp } } } }, null, 2);
+  }
   const lan = (status && status.lan_urls) || [];
   $("lan-info").textContent = lan.length ? `From other machines on your network: ${lan.join(", ")}` : "Listening on this machine only (set the listen host to 0.0.0.0 below and restart to allow your network).";
   $("paths-info").textContent = `Settings: ${d.path}` + (status ? ` · Data and logs: ${status.paths.data}` : "");

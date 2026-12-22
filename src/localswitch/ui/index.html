@@ -189,6 +189,18 @@
       <p class="small" id="lan-info"></p>
       <p class="muted small" id="paths-info"></p>
     </div>
+
+    <div class="panel section" id="mcp-panel">
+      <h2>Let your coding agent manage profiles (MCP)</h2>
+      <p class="muted" style="margin-top:0">Your agent can list, view, create and edit profiles, and change settings except the network ones. It can't load, stop or delete them.</p>
+      <p><b>Server address</b> (streamable HTTP, no key): <a id="mcp-url" target="_blank" rel="noopener"><code></code></a></p>
+      <p><b>Claude Code:</b></p>
+      <pre class="snippet" id="snip-mcp-claude"></pre>
+      <p><b>OpenCode</b>, merged into <code>opencode.json</code>:</p>
+      <pre class="snippet" id="snip-mcp-opencode"></pre>
+      <p><b>Other agents:</b> add a remote (HTTP) MCP server with the address above.</p>
+      <p>Then ask, for example: <i>"Create a Local Switch profile for ~/models/start_qwen.sh, like my existing Qwen one."</i></p>
+    </div>
   </section>
 </main>
 
