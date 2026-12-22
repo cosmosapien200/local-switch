@@ -92,6 +92,7 @@
     <div class="panel section">
       <div class="row" style="margin-bottom:8px">
         <h2 style="margin:0">Sessions</h2>
+        <span class="muted small" id="logs-size"></span>
         <div class="spacer"></div>
         <select id="sess-profile"><option value="">All profiles</option></select>
       </div>
@@ -157,6 +158,13 @@
           <div><input type="number" id="r-samples" min="1"> <span class="muted small">days, then per-minute averages</span></div>
           <label class="k" for="r-logs">Keep engine logs</label>
           <div><input type="number" id="r-logs" min="1"> <span class="muted small">most recent sessions</span></div>
+          <label class="k" for="s-logfmt">Engine log format</label>
+          <select id="s-logfmt">
+            <option value="text">Text (legacy)</option>
+            <option value="structured">Structured (JSON lines)</option>
+            <option value="both">Both</option>
+          </select>
+          <div class="hint" id="s-logfmt-hint">Applies the next time a model loads. Structured logs add a record per request (tokens, speeds, cache use).</div>
         </div>
         <h2 class="section">Network</h2>
         <div class="form">
@@ -217,6 +225,8 @@
 <!-- past session log -->
 <dialog id="logdlg">
   <div class="dh"><b id="ld-title">Session log</b><div class="spacer"></div>
+    <select id="ld-kind" title="Log format"><option value="text">Text</option><option value="structured">Structured</option></select>
+    <select id="ld-type" title="Record type"></select>
     <input type="text" id="ld-q" placeholder="Search…" style="width:200px">
     <select id="ld-level"><option value="">All levels</option><option value="warn">Warnings and errors</option><option value="error">Errors only</option></select>
     <button class="btn small" id="ld-close">Close</button></div>

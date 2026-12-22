@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import orjson
@@ -17,7 +15,7 @@ from .. import __version__
 from ..config import Settings
 from ..events import LogLine
 from ..profiles import ID_RE, Profile, check_profile, format_validation_error
-from ..store.logs import LEVELS, read_log_file
+from ..store.logs import LEVELS, log_files, logs_size, read_jsonl_file, read_log_file
 from ..supervisor.supervisor import LocalSwitchError
 
 if TYPE_CHECKING:
@@ -85,6 +83,7 @@ async def status(request: Request) -> Response:
         "version": __version__,
         "supervisor": sup,
         "profiles": [{"id": p.id, "name": p.name, "provider": p.provider} for p in core.profiles.values()],
+        "favourites": [p for p in core.settings.favourites if p in core.profiles],
         "profile_errors": core.profile_errors,
         "settings_error": core.settings_error,
         "base_url": core.settings.base_url,
@@ -200,8 +199,27 @@ async def put_profile(profile_id: str, request: Request) -> Response:
     except OSError as e:
         return err(500, f"could not save: {e}")
     core.reload_profiles()
+    if not creating and p.id != profile_id:
+        core.set_favourite(profile_id, True, renamed_to=p.id)
     return ok({"ok": True, "id": p.id, "warnings": c.warnings,
                "note": "changes apply the next time this profile loads" if core.supervisor.state_profile_id == p.id else ""})
+
+
+@router.put("/profiles/{profile_id}/favourite")
+async def put_favourite(profile_id: str, request: Request) -> Response:
+    if (bad := require_json(request)) is not None:
+        return bad
+    core = core_of(request)
+    if profile_id not in core.profiles:
+        return err(404, f"no profile named '{profile_id}'")
+    body = await body_json(request)
+    if not isinstance(body, dict) or not isinstance(body.get("favourite"), bool):
+        return err(400, "'favourite' (true/false) is required")
+    try:
+        core.set_favourite(profile_id, body["favourite"])
+    except OSError as e:
+        return err(500, f"could not save: {e}")
+    return ok({"ok": True, "favourite": body["favourite"]})
 
 
 @router.delete("/profiles/{profile_id}")
@@ -215,6 +233,7 @@ async def delete_profile(profile_id: str, request: Request) -> Response:
         return err(409, "this profile is running; stop it first")
     core.profile_store.delete(profile_id)
     core.reload_profiles()
+    core.set_favourite(profile_id, False)
     return ok({"ok": True})
 
 
@@ -367,8 +386,15 @@ async def history_sessions(request: Request, profile: str = "", limit: int = 50,
     rows = await core.store.sessions(profile or None, limit, before)
     for r in rows:
         r["name"] = core.profile_name(r["profile_id"])
-        r["has_log"] = bool(r.get("log_file")) and os.path.exists(r["log_file"])
+        r["logs"] = sorted(log_files(r["log_file"])) if r.get("log_file") else []
+        r["has_log"] = bool(r["logs"])
     return ok({"sessions": rows})
+
+
+@router.get("/history/logs")
+async def history_logs(request: Request) -> Response:
+    """Disk space taken by the engine logs of all kept sessions."""
+    return ok(await asyncio.to_thread(logs_size, core_of(request).paths.logs_dir))
 
 
 @router.get("/history/requests")
@@ -390,7 +416,8 @@ async def session_detail(session_id: int, request: Request) -> Response:
 
 @router.get("/sessions/{session_id}/log")
 async def session_log(session_id: int, request: Request, q: str = "", level: str = "", offset: int = 0,
-                      limit: int = 2000, tail: bool = True) -> Response:
+                      limit: int = 2000, tail: bool = True, kind: str = "", type: str = "") -> Response:
+    """One session's log. kind: 'text' or 'structured' (default: the text log when there is one)."""
     core = core_of(request)
     s = await core.store.session(session_id)
     if s is None:
@@ -398,12 +425,19 @@ async def session_log(session_id: int, request: Request, q: str = "", level: str
     path = s.get("log_file")
     if not path and core.supervisor.session_id == session_id and core.supervisor._session_log_path:
         path = str(core.supervisor._session_log_path)
-    if not path or not os.path.exists(path):
+    files = log_files(path) if path else {}
+    if not files:
         return err(404, "the log of this session is no longer kept")
+    if kind not in files:
+        kind = "text" if "text" in files else "structured"
     # only ever read files inside our own logs directory
-    real = Path(path).resolve()
+    real = files[kind].resolve()
     if core.paths.logs_dir.resolve() not in real.parents:
         return err(403, "log path outside the logs directory")
-    data = await asyncio.to_thread(read_log_file, real, q, level, max(0, offset), max(1, min(limit, 20000)), tail)
-    data["session"] = s
+    page = (max(0, offset), max(1, min(limit, 20000)), tail)
+    if kind == "structured":
+        data = await asyncio.to_thread(read_jsonl_file, real, q, level, type, *page)
+    else:
+        data = await asyncio.to_thread(read_log_file, real, q, level, *page)
+    data.update(session=s, kind=kind, kinds=sorted(files))
     return ok(data)

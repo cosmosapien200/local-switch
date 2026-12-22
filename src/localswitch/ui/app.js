@@ -378,7 +378,7 @@ async function loadHistory() {
   sel.innerHTML = `<option value="">All profiles</option>` + profiles.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
   sel.value = keep;
   sessBefore = null;
-  await loadSessions(false);
+  await Promise.all([loadSessions(false), loadLogsSize()]);
 }
 
 function renderProfileStats(rows) {
@@ -414,6 +414,14 @@ function renderTokens(rows, days) {
   }));
   $("tokens-legend").innerHTML = series.map((s) => `<span><i style="background:var(${s.color})"></i>${esc(s.label)}</span>`).join("");
   tokensChart.setData(cats, series);
+}
+
+async function loadLogsSize() {
+  let d;
+  try { d = await api("GET", "/history/logs"); } catch { $("logs-size").textContent = ""; return; }
+  const mb = (b) => `${num(b / 1048576, 1)} MB`;
+  const split = d.structured_bytes ? ` (text ${mb(d.text_bytes)}, structured ${mb(d.structured_bytes)})` : "";
+  $("logs-size").textContent = `Logs on disk: ${mb(d.total_bytes)}${split}, ${num(d.sessions)} session${d.sessions === 1 ? "" : "s"}`;
 }
 
 async function loadSessions(append) {
@@ -455,22 +463,34 @@ async function openLog(id) {
   logDlgSession = id;
   $("ld-q").value = "";
   $("ld-level").value = "";
+  $("ld-kind").value = "text";
+  $("ld-type").value = "";
   $("logdlg").showModal();
   await renderLogDialog();
 }
 async function renderLogDialog() {
   const q = $("ld-q").value.trim();
-  const p = new URLSearchParams({ limit: "5000", q, level: $("ld-level").value });
+  const p = new URLSearchParams({ limit: "5000", q, level: $("ld-level").value, kind: $("ld-kind").value, type: $("ld-type").value });
   const box = $("ld-box");
   try {
     const d = await api("GET", `/sessions/${logDlgSession}/log?${p}`);
     $("ld-title").textContent = `Log · ${d.session.profile_id} · ${when(d.session.started_at)}`;
     $("ld-info").textContent = d.total > d.lines.length ? `Showing the last ${num(d.lines.length)} of ${num(d.total)} matching lines` : `${num(d.total)} matching lines`;
+    const kinds = d.kinds || ["text"];
+    if (d.kind) $("ld-kind").value = d.kind;
+    $("ld-kind").style.display = kinds.length > 1 ? "" : "none";
+    $("ld-type").style.display = d.types ? "" : "none";
+    if (d.types) {
+      const keep = $("ld-type").value;
+      $("ld-type").innerHTML = `<option value="">All records</option>` + d.types.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+      $("ld-type").value = d.types.includes(keep) ? keep : "";
+    }
     const frag = document.createDocumentFragment();
     for (const l of d.lines) {
       const div = document.createElement("div");
       div.className = `l ${l.level} ${l.stream === "S" ? "S" : ""}`;
-      div.innerHTML = `<span class="t">${esc((l.time || "").slice(11, 19))}</span>${highlight(l.line, q)}`;
+      const tag = l.type && l.type !== "log" ? `<span class="tag on">${esc(l.type)}</span> ` : "";
+      div.innerHTML = `<span class="t">${esc((l.time || "").slice(11, 19))}</span>${tag}${highlight(tag ? fields(l.data) : l.line, q)}`;
       frag.append(div);
     }
     box.replaceChildren(frag);
@@ -479,9 +499,17 @@ async function renderLogDialog() {
     box.textContent = e.message;
   }
 }
+// a record's fields as "name=value", without the empty ones
+function fields(o) {
+  if (o === null || typeof o !== "object" || Array.isArray(o)) return JSON.stringify(o);
+  return Object.entries(o).filter(([, v]) => v !== null && v !== "")
+    .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : typeof v === "number" ? Number(v.toFixed(3)) : v}`).join("  ");
+}
 let ldTimer;
 $("ld-q").oninput = () => { clearTimeout(ldTimer); ldTimer = setTimeout(renderLogDialog, 250); };
 $("ld-level").onchange = renderLogDialog;
+$("ld-kind").onchange = () => { $("ld-type").value = ""; renderLogDialog(); };
+$("ld-type").onchange = renderLogDialog;
 $("ld-close").onclick = () => $("logdlg").close();
 
 // ------------------------------------------------------------------ profiles page
@@ -495,12 +523,15 @@ async function loadProfiles() {
   $("profile-errors").innerHTML = errs.length
     ? `<div class="banner err"><b>Files that could not be read</b><ul>${errs.map(([f, e]) => `<li><code>${esc(f)}</code>: ${esc(e)}</li>`).join("")}</ul></div>` : "";
   const s = status?.supervisor || {};
+  const favs = status?.favourites;
   $("profile-list").innerHTML = profileViews.length ? profileViews.map((v) => {
     const p = v.profile;
     const running = s.profile_id === p.id && s.state !== "idle";
     const caps = [p.tools ? "tools" : null, p.vision ? "images" : null, p.video ? "video" : null, p.context ? `${num(p.context)} ctx` : null].filter(Boolean);
     return `<div class="panel pcard">
-      <div class="title"><span class="dot ${running ? s.state : ""}"></span>${esc(p.name)} <span class="tag">${esc(p.provider)}</span>${running ? `<span class="tag on">${esc(STATE_TEXT[s.state])}</span>` : ""}</div>
+      <div class="title"><span class="dot ${running ? s.state : ""}"></span>${esc(p.name)} <span class="tag">${esc(p.provider)}</span>${running ? `<span class="tag on">${esc(STATE_TEXT[s.state])}</span>` : ""}
+        ${favs ? `<div class="spacer"></div><button class="star ${favs.includes(p.id) ? "on" : ""}" data-act="fav" data-id="${esc(p.id)}" aria-pressed="${favs.includes(p.id)}"
+          title="${favs.includes(p.id) ? "Remove from favourites" : "Add to favourites (shown in the tray menu)"}">${favs.includes(p.id) ? "★" : "☆"}</button>` : ""}</div>
       <div class="meta mono">${esc(p.id)} · ${esc(p.endpoint)}${caps.length ? ` · ${esc(caps.join(", "))}` : ""}</div>
       <pre>${esc(p.command)}</pre>
       ${v.errors.length ? `<ul class="errlist">${v.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
@@ -520,6 +551,9 @@ async function profileAction(act, id) {
   const v = profileViews.find((x) => x.profile.id === id);
   if (act === "load") {
     try { await api("POST", "/swap", { id }); toast(`Loading ${id}…`); } catch (e) { toast(e.message); }
+  } else if (act === "fav") {
+    const favourite = !status.favourites.includes(id);
+    try { await api("PUT", `/profiles/${encodeURIComponent(id)}/favourite`, { favourite }); await refreshStatus(); loadProfiles(); } catch (e) { toast(e.message); }
   } else if (act === "edit") {
     openEditor(v.profile, id);
   } else if (act === "dup") {
@@ -650,6 +684,9 @@ async function loadSettings() {
   $("r-req").value = s.retention.requests_days;
   $("r-samples").value = s.retention.samples_raw_days;
   $("r-logs").value = s.retention.log_sessions;
+  $("s-logfmt").value = s.log_format || "text";
+  $("s-logfmt").disabled = !s.log_format;
+  if (!s.log_format) $("s-logfmt-hint").textContent = "Restart Local Switch to use this setting.";
   $("s-host").value = s.listen_host;
   $("s-port").value = s.listen_port;
   $("s-origins").value = (s.allowed_origins || []).join(", ");
@@ -674,6 +711,7 @@ $("settings-save").onclick = async () => {
     inject_usage: $("s-usage").checked,
     notifications: Object.fromEntries(["loading", "ready", "terminated", "crashed", "warnings"].map((k) => [k, $(`n-${k}`).checked])),
     retention: { requests_days: n("r-req"), samples_raw_days: n("r-samples"), log_sessions: n("r-logs") },
+    ...($("s-logfmt").disabled ? {} : { log_format: $("s-logfmt").value }),
     listen_host: $("s-host").value.trim(), listen_port: n("s-port"),
     allowed_origins: $("s-origins").value.split(",").map((x) => x.trim()).filter(Boolean),
   };

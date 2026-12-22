@@ -23,7 +23,7 @@ OpenCode ──► Local Switch :8090 ──► one engine at a time (llama.cpp 
 - **Clean handover**: the whole process tree is stopped, then Local Switch waits for VRAM and the port to be released before starting the next engine. No OOMs from overlap.
 - **OpenAI and Ollama APIs**: `/v1` and `/api`. OpenCode's Ollama provider discovers every profile, with context length and tool support.
 - **Web UI** (`/ui/`): live prefill and generation speed, CPU/RAM/GPU/VRAM charts, the engine log, per-profile history (load times, tokens, speeds, crashes) and a profile editor.
-- **Tray icon and notifications**: see the state and switch profiles from the panel; get notified on load, ready, stop and crash.
+- **Tray icon and notifications**: see the state and switch between your 3 last used and 3 favourite profiles (star them on the Profiles page) from the panel; get notified on load, ready, stop and crash.
 - **Crash handling**: one automatic restart, and the engine's last log line in the notification.
 
 Works with llama.cpp (`llama-server`) and Strata on Linux. NVIDIA GPU readings come from NVML.
@@ -105,6 +105,23 @@ Other clients: use `http://127.0.0.1:8090/v1` as an OpenAI base URL (any API key
 | Settings | `~/.config/localswitch/config.yaml` (or the Settings page) |
 | Profiles | `~/.config/localswitch/profiles/*.yaml` |
 | History and engine logs | `~/.local/share/localswitch/` |
+
+### Engine logs
+
+Settings → Storage picks what is kept per session, from the next model load on (`log_format` in `config.yaml`):
+
+- `text` (default): the engine's output as plain lines, `logs/<session>-<profile>.log`.
+- `structured`: one JSON object per line, `logs/<session>-<profile>.jsonl`.
+- `both`.
+
+Structured records have a `type`: `log` (level and message), `request` (tokens, speeds, time to first token, as measured by
+Local Switch), and what the engine offers: llama.cpp's own JSON log (`--log-jsonl`, switched on through its environment
+variable; older builds get their text lines wrapped), or Strata's `engine` facts and `engine_request` records (cache reuse,
+draft acceptance, expert-cache hits) read from its `/metrics` page. None of these add prompts or answers.
+
+```bash
+jq -c 'select(.type == "request") | .data' ~/.local/share/localswitch/logs/*.jsonl
+```
 
 ## Development
 

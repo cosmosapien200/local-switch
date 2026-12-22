@@ -74,6 +74,7 @@ class Core:
         self.tray_available: bool | None = None
         self.tray_note = ""
         self.warnings: list[dict] = []
+        self.recent: list[str] = []   # profile ids, last used first
         self.loop: asyncio.AbstractEventLoop | None = None
         self.stopped = threading.Event()
 
@@ -93,6 +94,7 @@ class Core:
         self.loop = asyncio.get_running_loop()
         self.bus.bind_loop(self.loop)
         await self.store.open()
+        self.recent = await self.store.recent_profiles()
         self.bus.on(self.store.on_event)
         self.bus.on(self.live.on_event)
         self.bus.on(self._on_event)
@@ -147,6 +149,7 @@ class Core:
     def _on_event(self, ev) -> None:
         if isinstance(ev, StateChanged) and ev.state == "ready":
             self.live.on_ready(self.supervisor.session_id, ev.profile_id)
+            self.recent = [ev.profile_id, *(p for p in self.recent if p != ev.profile_id)]
         elif isinstance(ev, Warning_) and not any(w["message"] == ev.message and abs(w["ts"] - ev.ts) < 1 for w in self.warnings):
             self.warnings.append({"ts": ev.ts, "message": ev.message})
             del self.warnings[:-20]
@@ -195,6 +198,18 @@ class Core:
         self.settings = new
         self.settings_error = None
         self.bus.publish(SettingsChanged())
+
+    def set_favourite(self, pid: str, on: bool, renamed_to: str | None = None) -> None:
+        """Star or unstar a profile; with renamed_to, a star moves to the profile's new id."""
+        favs = list(self.settings.favourites)
+        if renamed_to is not None:
+            new = [renamed_to if f == pid else f for f in favs]
+        elif on:
+            new = favs if pid in favs else [*favs, pid]
+        else:
+            new = [f for f in favs if f != pid]
+        if new != favs:
+            self.save_settings(self.settings.model_copy(update={"favourites": new}))
 
     async def _retention_loop(self) -> None:
         await asyncio.sleep(5)

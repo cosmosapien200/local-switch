@@ -72,6 +72,9 @@ class EngineProcess:
         argv = profile.argv()
         env = dict(os.environ)
         env["PYTHONUNBUFFERED"] = "1"
+        if session_log.structured and profile.provider == "llama.cpp":
+            # same as --log-jsonl; builds without that option ignore it and their text lines are wrapped instead
+            env.setdefault("LLAMA_ARG_LOG_JSONL", "1")
         try:
             proc = await asyncio.create_subprocess_exec(
                 *argv,

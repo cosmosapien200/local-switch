@@ -48,6 +48,12 @@ if args.ignore_sigterm:
 print(f"fake engine starting provider={args.provider} port={args.port} pid={os.getpid()}", flush=True)
 print("warning: this is a fake engine", file=sys.stderr, flush=True)
 
+if args.provider == "llama.cpp" and os.environ.get("LLAMA_ARG_LOG_JSONL"):
+    for obj in ({"type": "log", "time": 1, "level": "warn", "msg": "srv  setup: no API key\n"},
+                {"type": "log", "time": 2, "level": "info", "msg": "loading "}, {"type": "log", "time": 3, "level": "cont", "msg": "tensors\n"},
+                {"type": "fit_memory_breakdown", "data": {"unit": "MiB", "rows": []}}):
+        print(json.dumps(obj), flush=True)
+
 if args.crash_on_start:
     time.sleep(0.2)
     print("error: model file is corrupt (simulated)", file=sys.stderr, flush=True)
@@ -87,6 +93,15 @@ def timings(n_prompt: int, n_gen: int, gen_s: float) -> dict:
     return {"prompt_n": n_prompt, "prompt_ms": args.ttft_ms, "prompt_per_second": n_prompt / (args.ttft_ms / 1000.0),
             "predicted_n": n_gen, "predicted_ms": gen_s * 1000, "predicted_per_second": n_gen / gen_s if gen_s else 0.0,
             "cache_n": 0}
+
+
+async def metrics(request: Request) -> Response:
+    if args.provider != "strata":
+        return Response("# prometheus text", media_type="text/plain")
+    rows = [{"id": f"r{i}", "time": time.time(), "output_tokens": args.tokens, "hit_rate": 0.8} for i in range(finished, 0, -1)]
+    listed = rows if request.query_params.get("requests") == "all" else rows[:2]
+    return JSONResponse({"engine": {"model": args.model_name, "kv": "int8"}, "requests": listed, "requests_kept": len(rows),
+                         "hardware_static": {"gpu_name": "fake"}})
 
 
 def maybe_crash_after() -> None:
@@ -191,6 +206,7 @@ async def logger() -> None:
 
 app = Starlette(routes=[
     Route("/health", health),
+    Route("/metrics", metrics),
     Route("/v1/models", models),
     Route("/v1/chat/completions", completion, methods=["POST"]),
     Route("/v1/completions", completion, methods=["POST"]),

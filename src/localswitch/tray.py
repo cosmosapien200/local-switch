@@ -12,7 +12,7 @@ import signal
 import webbrowser
 from typing import TYPE_CHECKING, Callable
 
-from .events import Event, ProfilesChanged, StateChanged
+from .events import Event, ProfilesChanged, SettingsChanged, StateChanged
 from .supervisor.supervisor import LocalSwitchError
 
 if TYPE_CHECKING:
@@ -30,6 +30,17 @@ COLORS = {
 }
 STATE_WORDS = {"ready": "ready", "loading": "loading…", "draining": "finishing requests…", "stopping": "stopping…",
                "crashed": "crashed", "idle": "idle"}
+
+
+MENU_SLOTS = 3   # profiles per section: tray menus cannot scroll (the desktop draws them), so they are kept short
+
+
+def menu_sections(profiles: dict[str, str], recent: list[str], favourites: list[str],
+                  slots: int = MENU_SLOTS) -> tuple[list[str], list[str]]:
+    """(recently used, favourites) profile ids for the menu. A favourite already listed as recent is not repeated."""
+    rec = [p for p in recent if p in profiles][:slots]
+    fav = [p for p in favourites if p in profiles and p not in rec][:slots]
+    return rec, fav
 
 
 def make_icon(color: tuple[int, int, int], size: int = 64):
@@ -67,7 +78,7 @@ class Tray:
         self.request_quit = request_quit
         self.icon = None
         self._images: dict[str, object] = {}
-        self._snap = {"state": "idle", "profile_id": None, "profile_name": None, "profiles": [], "detail": ""}
+        self._snap = {"state": "idle", "profile_id": None, "profile_name": None, "profiles": {}, "recent": [], "favourites": [], "detail": ""}
 
     def available(self) -> tuple[bool, str]:
         ok, note = _status_notifier_present()
@@ -88,11 +99,13 @@ class Tray:
             "profile_id": st["profile_id"],
             "profile_name": st["profile_name"],
             "detail": st["detail"],
-            "profiles": [(p.id, p.name) for p in self.core.profiles.values()],
+            "profiles": {p.id: p.name for p in self.core.profiles.values()},
+            "recent": list(self.core.recent),
+            "favourites": list(self.core.settings.favourites),
         }
 
     def _on_event(self, ev: Event) -> None:
-        if not isinstance(ev, (StateChanged, ProfilesChanged)):
+        if not isinstance(ev, (StateChanged, ProfilesChanged, SettingsChanged)):
             return
         self._refresh_snapshot()
         self._apply()
@@ -155,16 +168,24 @@ class Tray:
             head = self._title().removeprefix("Local Switch: ")
             yield MenuItem(f"Local Switch — {head}", None, enabled=False)
             yield Menu.SEPARATOR
-            for pid, name in s["profiles"]:
-                yield MenuItem(
-                    name,
-                    (lambda p: (lambda icon, item: self._swap(p)))(pid),
-                    checked=(lambda p: (lambda item: self._snap["profile_id"] == p and self._snap["state"] != "idle"))(pid),
-                    radio=True,
-                )
-            if not s["profiles"]:
-                yield MenuItem("No profiles yet: add one in the window", None, enabled=False)
-            yield Menu.SEPARATOR
+            recent, favourites = menu_sections(s["profiles"], s["recent"], s["favourites"])
+            for title, ids in (("Recently used", recent), ("Favourites", favourites)):
+                if not ids:
+                    continue
+                yield MenuItem(title, None, enabled=False)
+                for pid in ids:
+                    star = "★ " if pid in s["favourites"] and ids is recent else ""
+                    yield MenuItem(
+                        star + s["profiles"][pid],
+                        (lambda p: (lambda icon, item: self._swap(p)))(pid),
+                        checked=(lambda p: (lambda item: self._snap["profile_id"] == p and self._snap["state"] != "idle"))(pid),
+                        radio=True,
+                    )
+                yield Menu.SEPARATOR
+            if not recent and not favourites:
+                yield MenuItem("Pick or star a profile in the window" if s["profiles"] else "No profiles yet: add one in the window",
+                               None, enabled=False)
+                yield Menu.SEPARATOR
             yield MenuItem("Stop model", lambda icon, item: self._stop_engine(), enabled=lambda item: self._snap["state"] != "idle")
             yield MenuItem("Open window", lambda icon, item: self._open(), default=True)
             yield MenuItem("Quit Local Switch", lambda icon, item: self._quit())

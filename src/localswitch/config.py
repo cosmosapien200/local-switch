@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -46,6 +47,10 @@ class Settings(BaseModel):
     inject_usage: bool = True
     # Browser origins allowed to call the API (e.g. a web chat UI on another port). "*" allows any.
     allowed_origins: list[str] = Field(default_factory=list)
+    # Which engine logs to keep per session: plain text (.log), JSON lines (.jsonl), or both. Read when a model loads.
+    log_format: Literal["text", "structured", "both"] = "text"
+    # Profile ids starred in the UI, shown in the tray menu.
+    favourites: list[str] = Field(default_factory=list)
     notifications: NotificationSettings = NotificationSettings()
     retention: RetentionSettings = RetentionSettings()
 

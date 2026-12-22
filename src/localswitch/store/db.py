@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..events import Event, RequestFinished, ResourceSample
+from .logs import LOG_SUFFIXES
 
 log = logging.getLogger(__name__)
 
@@ -246,6 +247,14 @@ class Store:
 
         return await self._run(q)
 
+    async def recent_profiles(self, limit: int = 50) -> list[str]:
+        """Profile ids that became ready, last used first."""
+        def q() -> list[str]:
+            return [r["profile_id"] for r in self._db().execute(
+                "SELECT profile_id FROM sessions WHERE ready_at IS NOT NULL GROUP BY profile_id ORDER BY MAX(ready_at) DESC LIMIT ?", (limit,))]
+
+        return await self._run(q)
+
     async def session(self, session_id: int) -> dict | None:
         def q() -> dict | None:
             r = self._db().execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
@@ -307,18 +316,25 @@ class Store:
 
 
 def prune_log_files(logs_dir: Path, keep: int, protect: set[str]) -> list[str]:
-    """Delete all but the newest `keep` session log files. Returns deleted paths."""
+    """Delete the logs (text and structured) of all but the newest `keep` sessions. Returns deleted paths."""
     if not logs_dir.is_dir():
         return []
-    files = [p for p in logs_dir.iterdir() if p.is_file() and p.suffix == ".log"]
-    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    deleted = []
-    for p in files[keep:]:
-        if str(p) in protect:
+    sessions: dict[str, list[Path]] = {}
+    newest: dict[str, float] = {}
+    for p in logs_dir.iterdir():
+        if p.suffix not in LOG_SUFFIXES.values() or not p.is_file():
             continue
-        try:
-            p.unlink()
-            deleted.append(str(p))
-        except OSError:
-            pass
+        sessions.setdefault(p.stem, []).append(p)
+        newest[p.stem] = max(newest.get(p.stem, 0.0), p.stat().st_mtime)
+    protected = {Path(p).stem for p in protect}
+    deleted = []
+    for stem in sorted(sessions, key=lambda k: newest[k], reverse=True)[keep:]:
+        if stem in protected:
+            continue
+        for p in sessions[stem]:
+            try:
+                p.unlink()
+                deleted.append(str(p))
+            except OSError:
+                pass
     return deleted

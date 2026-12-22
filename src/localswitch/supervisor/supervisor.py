@@ -18,9 +18,10 @@ from typing import AsyncIterator, Callable, Protocol
 
 import httpx
 
-from ..events import EngineStopped, EventBus, LoadFinished, StateChanged, SwapStarted, Warning_
+from ..events import EngineStopped, Event, EventBus, LoadFinished, RequestFinished, StateChanged, SwapStarted, Warning_
 from ..paths import atomic_write
 from ..profiles import Profile
+from ..metrics.strata import StrataTelemetry
 from ..store.logs import LogRing, SessionLog
 from .gpu import Gpu
 from .health import discover_upstream_model, port_open, probe, wait_port_free
@@ -172,6 +173,8 @@ class Supervisor:
         self._session_id: int | None = None
         self._session_log: SessionLog | None = None
         self._session_log_path: Path | None = None
+        self._telemetry: StrataTelemetry | None = None
+        bus.on(self._log_request)
         self._baseline_used: int | None = None
         self._last_loaded_id: str | None = None
 
@@ -516,9 +519,14 @@ class Supervisor:
         if self.logs_dir is not None:
             stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(started_at))
             path = self.logs_dir / (f"{sid:06d}-{profile.id}.log" if sid is not None else f"{stamp}-{profile.id}.log")
+        fmt = getattr(settings, "log_format", "text")
+        jsonl = path.with_suffix(".jsonl") if path and fmt in ("structured", "both") else None
+        if fmt == "structured":
+            path = jsonl
         self.ring.reset(sid)
         await self.sink.set_log_file(sid, str(path) if path else None)
-        slog = SessionLog(path, sid, profile.id, self.bus, self.ring)
+        slog = SessionLog(None if fmt == "structured" else path, sid, profile.id, self.bus, self.ring,
+                          jsonl_path=jsonl, provider=profile.provider)
         slog.note(f"localswitch: starting profile '{profile.id}' ({cause}): {' '.join(profile.argv())}")
         self._session_id, self._session_log, self._session_log_path = sid, slog, path
 
@@ -546,6 +554,9 @@ class Supervisor:
             self._set_state(State.READY, profile.id, reason=cause)
             self._write_last(profile.id)
             self._start_liveness(eng, profile)
+            if slog.structured and profile.provider == "strata":
+                self._telemetry = StrataTelemetry(self._client, profile, slog)
+                self._telemetry.start()
             return LoadOutcome.OK, ""
 
         # failed or interrupted: take the half-started engine down
@@ -617,6 +628,8 @@ class Supervisor:
         crashed = eng.returncode is not None
         if self._session_log:
             self._session_log.note(f"localswitch: stopping ({reason})")
+        if self._telemetry is not None and not crashed:
+            await self._telemetry.finish()   # requests that ended since the last poll
         res = await eng.stop(float(getattr(settings, "term_timeout_s", 10)))
         end_reason = "crash" if crashed else reason
         if res.leftovers:
@@ -661,8 +674,19 @@ class Supervisor:
             log.exception("could not record session end")
         self._session_log = None
 
+    def _log_request(self, ev: Event) -> None:
+        """Every finished request also goes into the structured log of its session."""
+        if isinstance(ev, RequestFinished) and self._session_log is not None and ev.session_id == self._session_id:
+            data = ev.to_dict()
+            for k in ("type", "ts", "session_id", "profile_id"):
+                data.pop(k)
+            self._session_log.record("request", data, ts=ev.ts)
+
     def _clear_engine(self) -> None:
         self._stop_liveness()
+        if self._telemetry is not None:
+            self._telemetry.cancel()
+            self._telemetry = None
         if self._exit_watch is not None:
             self._exit_watch.cancel()
             self._exit_watch = None
