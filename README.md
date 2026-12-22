@@ -1,36 +1,50 @@
+<div align="center">
+
 # Local Switch
 
-**Switch between local LLM setups by picking a model in your editor.**
+**All your local LLM setups behind one endpoint. Pick a model in your editor, and the right engine starts.**
 
-If you tinker with local inference, you probably keep a pile of launch scripts: same model, different context sizes,
-KV-cache types, offload settings, engines. Trying one means stopping the server, starting another script, waiting,
-and fixing your client config. Local Switch removes that step.
+Python 3.11+ · Linux · llama.cpp · Strata · OpenAI and Ollama APIs
 
-Each launch setup becomes a **profile**. Local Switch exposes every profile as a model on one endpoint
-(`http://127.0.0.1:8090`). Pick a model in OpenCode (or any OpenAI/Ollama client) and Local Switch stops the running
-engine, waits for its VRAM and port to be released, starts the one you picked, and answers the request. No manual
-reloading, no config edits.
+[Install](#install) · [Add a profile](#add-a-profile) · [Connect a client](#connect-a-client) · [MCP server](#mcp-server) · [Logs](#engine-logs)
 
-```
-OpenCode ──► Local Switch :8090 ──► one engine at a time (llama.cpp / Strata) :8189
-             picks profile, swaps,
-             streams the answer back
+<img src="docs/images/live.jpg" alt="Live page: prefill and generation speed, CPU, RAM, GPU and VRAM charts" width="100%">
+
+<sub>Screenshots use demo data; the speeds are not benchmarks.</sub>
+
+</div>
+
+## Why
+
+If you run models locally, you probably have a pile of launch scripts: the same model with different context sizes, KV-cache
+types, offload settings or engines. Trying another one means stopping a server, starting a script, waiting, and fixing your
+client's config.
+
+With Local Switch, each script becomes a **profile**, and every profile shows up as a model on one address. Ask for a
+different model, and it swaps the engine for you.
+
+```mermaid
+flowchart LR
+    A["OpenCode or any<br>OpenAI / Ollama client"] -->|"model = profile id"| B["Local Switch<br>:8090"]
+    B -->|"stops the old engine,<br>waits for VRAM,<br>starts the new one"| C["One engine at a time<br>llama.cpp or Strata"]
+    C -->|"streamed answer"| A
 ```
 
 ## Features
 
-- **Swap on request**: asking for a different model swaps engines automatically. Requests already streaming finish first.
-- **Clean handover**: the whole process tree is stopped, then Local Switch waits for VRAM and the port to be released before starting the next engine. No OOMs from overlap.
-- **OpenAI and Ollama APIs**: `/v1` and `/api`. OpenCode's Ollama provider discovers every profile, with context length and tool support.
-- **Web UI** (`/ui/`): live prefill and generation speed, CPU/RAM/GPU/VRAM charts, the engine log, per-profile history (load times, tokens, speeds, crashes) and a profile editor.
-- **Tray icon and notifications**: see the state and switch between your 3 last used and 3 favourite profiles (star them on the Profiles page) from the panel; get notified on load, ready, stop and crash.
-- **Crash handling**: one automatic restart, and the engine's last log line in the notification.
-
-Works with llama.cpp (`llama-server`) and Strata on Linux. NVIDIA GPU readings come from NVML.
+- 🔀 **Swap on request.** Running requests get time to finish, then VRAM and the port are released before the next engine starts.
+- 🔌 **OpenAI and Ollama APIs.** OpenCode finds every profile by itself, with its context length and capabilities.
+- 📊 **Web UI.** Live speeds and hardware use, per-profile history, the engine log and a profile editor.
+- 🖥️ **Tray icon.** Your 3 last used and 3 favourite profiles, one click away, plus desktop notifications.
+- 🧾 **Structured logs.** Optional JSON lines with a record per request, next to the plain text log.
+- 🤖 **MCP server** *(not tested yet)*. Your coding agent creates profiles and fetches logs for you.
+- 🖼️ **Images and video.** Images pass straight through; video is sampled into frames for vision models.
+- 🛟 **Crash handling.** One automatic restart, and the engine's last log line in the notification.
 
 ## Install
 
-Needs Python 3.11+ and [uv](https://docs.astral.sh/uv/). PyGObject (system package) is needed for the tray.
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/), and PyGObject from your system's packages for the tray icon.
+GPU readings need an NVIDIA card.
 
 ```bash
 git clone https://github.com/cosmosapien200/local-switch.git
@@ -41,78 +55,158 @@ ln -s "$PWD/.venv/bin/localswitch" ~/.local/bin/localswitch
 localswitch run
 ```
 
-Open <http://127.0.0.1:8090/ui/>, or run `localswitch autostart on` to start it at login.
+Then open <http://127.0.0.1:8090/ui/>. To start it at login, run `localswitch autostart on`.
 
-## Add your setups
+## Add a profile
 
-Add one YAML file per setup to `~/.config/localswitch/profiles/`, or use the **New profile** button in the UI.
-The command is usually your existing start script:
+Use **New profile** in the web UI, [ask your coding agent](#mcp-server), or add a file to `~/.config/localswitch/profiles/`,
+named after its id:
 
 ```yaml
+# qwen4-llama-256k.yaml
 id: qwen4-llama-256k                 # the model name clients see
 name: Qwen4 · llama.cpp · 256k
-provider: llama.cpp                  # llama.cpp or strata
-command: ~/.models/start_qwen4_256k.sh
-endpoint: http://127.0.0.1:8189/v1   # where the engine serves its OpenAI API
-context: 262144                      # shown to clients
+provider: llama.cpp                  # or strata
+command: ~/models/start_qwen4.sh     # your existing script, or a full command
+endpoint: http://127.0.0.1:8189/v1   # where that server listens
+context: 262144
 ```
 
-Optional fields: `tools` (default true), `vision` (default false), `video` (default false: OpenAI `video_url` parts with a data: or http(s) URL are sampled into up to 8 frames with ffmpeg and sent as pictures; set `max_frames` in the part for up to 32), `load_timeout_s` (default 600), `health`, `upstream_model`.
-Profiles can share a port. Changes are picked up live. Check them all with `localswitch check`.
+Changes are picked up live, and profiles can share a port because only one runs at a time.
 
-## Connect OpenCode
+<img src="docs/images/profiles.jpg" alt="Profiles page with four profiles, two of them starred" width="100%">
 
-Local Switch exposes an Ollama-compatible `/api/tags` endpoint, so OpenCode v2 discovers every profile automatically — no manual model list needed.
+<details>
+<summary><b>Optional fields</b></summary>
 
-In `~/.config/opencode/opencode.json`:
+| Field | Default | Meaning |
+|---|---|---|
+| `tools` | `true` | The model supports tool calling |
+| `vision` | `false` | The server accepts images |
+| `video` | `false` | Accept OpenAI `video_url` parts (data: or http(s) URLs). They become up to 8 frames, or up to 32 with `max_frames`. Needs `vision` and ffmpeg |
+| `load_timeout_s` | `600` | How long the engine may take to become ready |
+| `health` | `/health` (llama.cpp), `/v1/models` (Strata) | Full URL to check for readiness |
+| `upstream_model` | first model listed | Model name the engine expects |
+
+</details>
+
+## Connect a client
+
+**OpenCode v2**, in `~/.config/opencode/opencode.json`. Every profile then appears as `ollama/<id>`:
 
 ```json
 {
   "providers": {
     "ollama": {
       "name": "Local Switch",
-      "settings": {
-        "baseURL": "http://127.0.0.1:8090/v1"
-      }
+      "settings": { "baseURL": "http://127.0.0.1:8090/v1" }
     }
   }
 }
 ```
 
-Every profile appears as `ollama/<id>` (e.g. `ollama/qwen4-strata-256k`). Picking one loads it; swapping to a different profile stops the current engine, waits for VRAM and the port to be released, then starts the new one.
+| Other clients | Address |
+|---|---|
+| OpenAI-compatible | `http://127.0.0.1:8090/v1`, any API key, model = profile id |
+| Ollama | `http://127.0.0.1:8090` |
 
-Other clients: use `http://127.0.0.1:8090/v1` as an OpenAI base URL (any API key, model = profile id), or `http://127.0.0.1:8090` as an Ollama host.
+## MCP server
 
-Other clients: use `http://127.0.0.1:8090/v1` as an OpenAI base URL (any API key, model = profile id), or
-`http://127.0.0.1:8090` as an Ollama host.
+> [!WARNING]
+> **Not tested yet.** The MCP server is written but has not been run against a real agent.
+> [PENDING_TESTS.md](PENDING_TESTS.md) lists what is left to check.
 
-## Let your coding agent manage profiles (MCP)
+Two chores are easier to hand to an agent, including one running on a local model:
 
-Local Switch is also an MCP server, at `http://127.0.0.1:8090/mcp` (streamable HTTP). For Claude Code:
+- **Creating profiles.** Writing one by hand means getting the script, port, context length and capabilities to agree. Your
+  agent can read a profile you already have, write the new script, check the result and save it.
+- **Analysing logs.** Your agent finds the right sessions, downloads their logs with `curl`, and studies them with whichever
+  tools or MCP servers you like.
 
 ```bash
 claude mcp add --transport http --scope user local-switch http://127.0.0.1:8090/mcp
 ```
 
-For OpenCode v2, in `opencode.json`:
+<details>
+<summary><b>OpenCode v2 and other agents</b></summary>
+
+In `opencode.json`:
 
 ```json
 { "mcp": { "servers": { "local-switch": { "type": "remote", "url": "http://127.0.0.1:8090/mcp" } } } }
 ```
 
-Tools: `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `get_settings`, `update_settings` (not the network
-settings). It can't load, stop or delete a profile. A profile holds a shell command, so anyone who can reach the port can
-add one that runs when it is loaded; keep that in mind when listening on `0.0.0.0`.
+Any other agent: add a remote (streamable HTTP) MCP server with the address `http://127.0.0.1:8090/mcp`. The Settings page
+shows these with your own address filled in.
+
+<img src="docs/images/mcp.jpg" alt="MCP panel on the Settings page" width="100%">
+
+</details>
+
+Then ask for what you want:
+
+> *Create a Local Switch profile for `~/models/start_qwen.sh`, like my existing Qwen one.*
+>
+> *Get the logs of my Strata sessions from the last 24 hours and find out why some requests were slow.*
+
+| Tool | What it does |
+|---|---|
+| `list_profiles`, `get_profile` | View profiles, including the launch command |
+| `create_profile`, `update_profile` | Check and save a profile, or only check it with `dry_run` |
+| `list_sessions` | Find past runs by time, name, id or command pattern, engine, capabilities or outcome; sorted and paged |
+| `get_log_link` | A temporary, resumable download link for one session's log |
+| `get_settings`, `update_settings` | View and change settings, except the network and MCP ones |
+
+There is no tool to load, stop or delete a profile. Download links expire after 10 minutes; change that in the MCP panel
+on the Settings page.
+
+## Engine logs
+
+Every session, meaning one run of a profile, keeps its own log. Choose the format under Settings → Storage; it applies the
+next time a model loads.
+
+| Format | File | Content |
+|---|---|---|
+| Text (default) | `.log` | The engine's output as plain lines |
+| Structured | `.jsonl` | One JSON object per line, including a record per request |
+| Both | both | |
+
+<img src="docs/images/structured-log.jpg" alt="Structured log with engine, request and engine_request records" width="100%">
+
+| Record `type` | From | Content |
+|---|---|---|
+| `log` | everything | Level and message |
+| `request` | Local Switch | Tokens, speeds and time to first token |
+| `engine`, `engine_request` | Strata | Engine facts; cache reuse, draft acceptance and expert-cache hits per request |
+
+llama.cpp's own JSON log (`--log-jsonl`) is switched on for you. Builds without that option have their text lines wrapped
+instead.
+
+```bash
+jq -c 'select(.type == "request") | .data' ~/.local/share/localswitch/logs/*.jsonl
+```
+
+The History page shows how much space the logs take, next to per-profile speeds, load times and crashes:
+
+<img src="docs/images/history.jpg" alt="History page with per-profile statistics and tokens per day" width="100%">
+
+## Security
+
+Local Switch has **no login**. By default it only listens on your own machine.
+
+If you set `listen_host: 0.0.0.0`, everyone who can reach the port can use your models and add or edit profiles, through the
+web UI or MCP. A profile contains a shell command that runs when it is loaded, so only do this on a network you trust.
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `localswitch run` | Start (tray + API + UI). `--no-tray` for headless |
-| `localswitch swap <id>` / `stop` | Load a profile / stop the engine |
-| `localswitch status` / `list` | What's running / all profiles |
+| `localswitch run` | Start the tray, API and web UI (`--no-tray` for headless) |
+| `localswitch swap <id>` | Load a profile |
+| `localswitch stop` | Stop the engine |
+| `localswitch status`, `list` | What is running, all profiles |
+| `localswitch check` | Validate the settings and every profile |
 | `localswitch delete <id>...` | Delete profiles (asks first) |
-| `localswitch check` | Validate settings and profiles |
 | `localswitch open` | Open the web UI |
 | `localswitch autostart on\|off` | Start at login |
 
@@ -120,35 +214,19 @@ add one that runs when it is loaded; keep that in mind when listening on `0.0.0.
 
 | | |
 |---|---|
-| Settings | `~/.config/localswitch/config.yaml` (or the Settings page) |
+| Settings | `~/.config/localswitch/config.yaml` |
 | Profiles | `~/.config/localswitch/profiles/*.yaml` |
-| History and engine logs | `~/.local/share/localswitch/` |
-
-### Engine logs
-
-Settings → Storage picks what is kept per session, from the next model load on (`log_format` in `config.yaml`):
-
-- `text` (default): the engine's output as plain lines, `logs/<session>-<profile>.log`.
-- `structured`: one JSON object per line, `logs/<session>-<profile>.jsonl`.
-- `both`.
-
-Structured records have a `type`: `log` (level and message), `request` (tokens, speeds, time to first token, as measured by
-Local Switch), and what the engine offers: llama.cpp's own JSON log (`--log-jsonl`, switched on through its environment
-variable; older builds get their text lines wrapped), or Strata's `engine` facts and `engine_request` records (cache reuse,
-draft acceptance, expert-cache hits) read from its `/metrics` page. None of these add prompts or answers.
-
-```bash
-jq -c 'select(.type == "request") | .data' ~/.local/share/localswitch/logs/*.jsonl
-```
+| History and logs | `~/.local/share/localswitch/` |
 
 ## Development
 
 ```bash
 uv pip install -e '.[test]'
-.venv/bin/python -m pytest tests -q                                # unit + integration, using a fake engine
-SOAK_SWAPS=1000 .venv/bin/python -m pytest tests/soak -m soak -s   # swap soak test
+.venv/bin/python -m pytest tests -q    # uses a fake engine: no GPU or model needed
 ```
+
+[AGENTS.md](AGENTS.md) explains how the code is laid out, for AI agents and people alike.
 
 ---
 
-Made with [Claude](https://claude.ai).
+<div align="center"><sub>Made with <a href="https://claude.ai">Claude</a></sub></div>
