@@ -191,6 +191,8 @@ def test_log_level_detection():
     assert detect_level("ggml_cuda_init: error while allocating") == "error"
     assert detect_level("WARNING: deprecated flag") == "warn"
     assert detect_level("srv  load_model: loading model") == "info"
+    assert detect_level("0.00.068.353 W srv  llama_server: CORS is set to allow all origins") == "warn"
+    assert detect_level("0.22.360.386 I slot release: failed drafts 0") == "info"   # the engine's own mark wins over the words
 
 
 def test_session_log_file_and_reader(tmp_path):

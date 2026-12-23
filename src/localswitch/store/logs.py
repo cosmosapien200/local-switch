@@ -22,12 +22,17 @@ _LEVEL_PATTERNS = [
     ("warn", re.compile(r"\b(warn(ing)?|deprecated)\b", re.I)),
     ("debug", re.compile(r"\b(debug|trace)\b", re.I)),
 ]
+# llama.cpp builds without a JSON log mark the level themselves: "0.00.068.353 W srv  llama_server: ..."
+_LLAMA_PREFIX_RE = re.compile(r"\d+\.\d\d\.\d{3}\.\d{3} ([DIWE]) ")
+_LLAMA_LEVELS = {"D": "debug", "I": "info", "W": "warn", "E": "error"}
 LEVELS = ("debug", "info", "warn", "error")
 LOG_SUFFIXES = {"text": ".log", "structured": ".jsonl"}
 _MAX_PARTIAL = 64 * 1024
 
 
 def detect_level(line: str) -> str:
+    if m := _LLAMA_PREFIX_RE.match(line):
+        return _LLAMA_LEVELS[m.group(1)]
     for level, pat in _LEVEL_PATTERNS:
         if pat.search(line):
             return level

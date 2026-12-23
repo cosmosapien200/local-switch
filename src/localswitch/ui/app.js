@@ -707,7 +707,7 @@ async function loadSettings() {
     $("snip-mcp-opencode").textContent = JSON.stringify({ mcp: { servers: { "local-switch": { type: "remote", url: mcp } } } }, null, 2);
   }
   const lan = (status && status.lan_urls) || [];
-  $("lan-info").textContent = lan.length ? `From other machines on your network: ${lan.join(", ")}` : "Listening on this machine only (set the listen host to 0.0.0.0 below and restart to allow your network).";
+  $("lan-info").textContent = lan.length ? `From other machines on your network: ${lan.join(", ")}` : "Listening on this machine only (set the listen host to 0.0.0.0 above and restart to allow your network).";
   $("paths-info").textContent = `Settings: ${d.path}` + (status ? ` · Data and logs: ${status.paths.data}` : "");
   $("settings-msg").textContent = d.error ? `Settings file had errors: ${d.error}` : "";
 }

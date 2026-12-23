@@ -37,7 +37,7 @@ flowchart LR
 - 📊 **Web UI.** Live speeds and hardware use, per-profile history, the engine log and a profile editor.
 - 🖥️ **Tray icon.** Your 3 last used and 3 favourite profiles, one click away, plus desktop notifications.
 - 🧾 **Structured logs.** Optional JSON lines with a record per request, next to the plain text log.
-- 🤖 **MCP server** *(not tested yet)*. Your coding agent creates profiles and fetches logs for you.
+- 🤖 **MCP server**. Your coding agent creates profiles and fetches logs for you.
 - 🖼️ **Images and video.** Images pass straight through; video is sampled into frames for vision models.
 - 🛟 **Crash handling.** One automatic restart, and the engine's last log line in the notification.
 
@@ -112,9 +112,9 @@ Changes are picked up live, and profiles can share a port because only one runs 
 
 ## MCP server
 
-> [!WARNING]
-> **Not tested yet.** The MCP server is written but has not been run against a real agent.
-> [PENDING_TESTS.md](PENDING_TESTS.md) lists what is left to check.
+> [!NOTE]
+> Tested with OpenCode and a local Qwen4. Claude Code connects, but a full agent run with it is still on the
+> [list of pending tests](PENDING_TESTS.md).
 
 Two chores are easier to hand to an agent, including one running on a local model:
 
