@@ -6,7 +6,7 @@
 
 Python 3.11+ · Linux · llama.cpp · Strata · OpenAI and Ollama APIs
 
-[Install](#install) · [Add a profile](#add-a-profile) · [Connect a client](#connect-a-client) · [MCP server](#mcp-server) · [Logs](#engine-logs)
+[Install](#install) · [First model](#first-model) · [Add a profile](#add-a-profile) · [Connect a client](#connect-a-client) · [MCP server](#mcp-server) · [Logs](#engine-logs)
 
 <img src="docs/images/live.jpg" alt="Live page: prefill and generation speed, CPU, RAM, GPU and VRAM charts" width="100%">
 
@@ -37,7 +37,9 @@ flowchart LR
 - 📊 **Web UI.** Live speeds and hardware use, per-profile history, the engine log and a profile editor.
 - 🖥️ **Tray icon.** Your 3 last used and 3 favourite profiles, one click away, plus desktop notifications.
 - 🧾 **Structured logs.** Optional JSON lines with a record per request, next to the plain text log.
-- 🤖 **MCP server**. Your coding agent creates profiles and fetches logs for you.
+- 🤖 **MCP server.** Your coding agent creates profiles and fetches logs for you.
+- 🧭 **Guided setup.** A prompt for your coding agent that takes you from nothing to a working engine, model and profile.
+- 📦 **One-command install and update.** App menu entry and start at login included, no root needed.
 - 🖼️ **Images and video.** Images pass straight through; video is sampled into frames for vision models.
 - 🛟 **Crash handling.** One automatic restart, and the engine's last log line in the notification.
 
@@ -224,7 +226,7 @@ web UI or MCP. A profile contains a shell command that runs when it is loaded, s
 | `localswitch quit` | Stop the engine and quit |
 | `localswitch update`, `uninstall` | Update or remove an installed copy |
 | `localswitch menu on\|off` | Application menu entry |
-| `localswitch autostart on\|off` | Start at login |
+| `localswitch autostart on\|off\|status` | Start at login |
 
 ## Files
 
@@ -233,6 +235,8 @@ web UI or MCP. A profile contains a shell command that runs when it is loaded, s
 | Settings | `~/.config/localswitch/config.yaml` |
 | Profiles | `~/.config/localswitch/profiles/*.yaml` |
 | History and logs | `~/.local/share/localswitch/` |
+| Program, when installed with `install.sh` | `~/.local/share/localswitch-app/`, command in `~/.local/bin/localswitch` |
+| Start at login | `~/.config/systemd/user/localswitch.service`, or `~/.config/autostart/localswitch.desktop` without systemd |
 
 ## Development
 
@@ -243,7 +247,8 @@ uv pip install -e '.[test]'
 .venv/bin/python -m pytest tests -q    # uses a fake engine: no GPU or model needed
 ```
 
-[AGENTS.md](AGENTS.md) explains how the code is laid out, for AI agents and people alike.
+[AGENTS.md](AGENTS.md) explains how the code is laid out, for AI agents and people alike. [TODO.md](TODO.md) lists larger plans, and
+[PENDING_TESTS.md](PENDING_TESTS.md) what is built but not yet proven.
 
 ---
 

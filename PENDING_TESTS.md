@@ -18,7 +18,7 @@ Tested on Arch with KDE only: install, update, failed update, repair message and
 `venv`; the systemd service with a temporary unit, including restart after a crash; and the test suite on Python 3.11 and 3.14.
 
 - [ ] Real install on the maintainer's machine: the menu entry and icon show up, and it starts at the next login
-- [ ] `localswitch update` against GitHub
+- [ ] `localswitch update` from one version to the next against GitHub (installing from GitHub and "up to date" work)
 - [ ] Debian, Ubuntu, Fedora and openSUSE: `./install.sh`, the tray package names it prints, the test suite, and the tray in GNOME and KDE
 - [ ] A window manager without a desktop (Sway, Hyprland) and a machine without a display
 

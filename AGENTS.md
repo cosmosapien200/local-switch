@@ -6,14 +6,14 @@ another model. A *profile* is a launch command plus the endpoint it serves on. A
 
 ## Rules
 
-1. **Never disturb the live instance.** The maintainer often runs Local Switch from this very checkout, on port 8090, with an
-   engine on 8189 that is busy with real work. Do not restart, stop or swap it, load models, or use the GPU unless asked to in
+1. **Never disturb the live instance.** The maintainer runs Local Switch on port 8090, from this very checkout or from an installed
+   copy, with an engine on 8189 that is busy with real work. Do not restart, stop or swap it, load models, or use the GPU unless asked to in
    the current task. Reading `GET /ui/api/status` is fine.
-2. **UI edits are live at once.** `src/localswitch/ui/` is served from disk, while the running Python process keeps its old
+2. **UI edits are live at once** when it runs from this checkout. `src/localswitch/ui/` is served from disk, while the running Python process keeps its old
    code. For larger changes use a `git worktree`. New UI code must cope with a backend that lacks the new field or route: hide
    or disable the control.
-3. **Do not touch the user's files:** `~/.config/localswitch/`, `~/.local/share/localswitch/`, their launch scripts, or
-   `~/.config/opencode/`. Tests and demos use temporary folders.
+3. **Do not touch the user's files:** `~/.config/localswitch/`, `~/.local/share/localswitch/`, `~/.local/share/localswitch-app/`,
+   `~/.local/bin/localswitch`, their autostart and menu entries, launch scripts, or `~/.config/opencode/`. Tests and demos use temporary folders.
 4. **No `sudo`. Commit or push only when asked.**
 5. **Be honest about testing.** Whatever has not been tried for real goes into [PENDING_TESTS.md](PENDING_TESTS.md); tick or
    remove items once they pass.
@@ -21,15 +21,22 @@ another model. A *profile* is a launch command plus the endpoint it serves on. A
 ## Commands
 
 ```bash
-uv pip install -e '.[test]'
+uv venv --system-site-packages .venv && uv pip install -e '.[test]'
 .venv/bin/python -m pytest tests -q                         # about 2 minutes, fake engine, no GPU
 .venv/bin/python -m pytest tests/unit -q                    # a few seconds
 .venv/bin/python -m pytest tests -q -k video                # one topic
 node --check --input-type=module < src/localswitch/ui/app.js
+bash -n install.sh
 ```
 
 In a worktree, prefix with `PYTHONPATH=$PWD/src`: the venv's editable install points at the main checkout.
-`tests/soak` (many swaps, slow) only runs with `-m soak`.
+`tests/soak` (many swaps, slow) only runs with `-m soak`. `tests/integration/test_swap.py` takes most of the time; the test files do not depend
+on each other, so they can run side by side. The oldest supported Python is 3.11.
+
+**Trying the installer or a second instance** without touching the real one: set `HOME` and `XDG_RUNTIME_DIR` to temporary folders, unset
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME`, put another `listen_port` in its `config.yaml`, and set `BROWSER=true` so no page opens.
+`LOCALSWITCH_REPO=file:///path/to/clone` makes updates come from a local clone. A second instance with the real `XDG_RUNTIME_DIR`
+finds the lock, opens the web page and exits.
 
 ## How it fits together
 
@@ -52,11 +59,12 @@ All under `src/localswitch/`:
 
 | File | Responsibility |
 |---|---|
-| `app.py` | `Core`, HTTP server, `LocalOnly` (Host/Origin checks), startup and shutdown |
+| `app.py` | `Core`, HTTP server, `LocalOnly` (Host/Origin checks), startup, shutdown and quit |
 | `__main__.py` | Command line |
 | `config.py` | `Settings`, `config.yaml` |
 | `profiles.py` | `Profile` model, `check_profile`, `ProfileStore` |
 | `events.py` | Event types and the bus |
+| `paths.py` | Where files go (XDG folders); `atomic_write` |
 | `tray.py`, `notify.py` | Tray icon, notifications |
 | `autostart.py`, `desktop.py` | Start at login (systemd user service, else XDG entry); application menu entry |
 | `supervisor/supervisor.py` | State machine: load, swap, drain, crash and restart, session log lifecycle |
@@ -74,7 +82,8 @@ All under `src/localswitch/`:
 `ui/agent-setup.md` is the prompt users paste into their coding agent; `{{BASE}}` becomes the address of the page. Keep it in step with
 the MCP tools and profile fields.
 
-`install.sh` (repo root) installs, updates and removes. It is also shipped inside the package, because the installed copy runs updates.
+`install.sh` (repo root) installs, updates and removes, with one environment per version under `~/.local/share/localswitch-app`. It is also shipped
+inside the package, because the installed copy runs updates. Updates install the newest commit on `main`, so whatever is pushed reaches users.
 [TODO.md](TODO.md) lists known larger gaps, such as other GPUs and distributions.
 
 Tests: `tests/fake_engine.py` imitates both engines (slow loads, crashes, ignored SIGTERM), and `tests/helpers.py` has
