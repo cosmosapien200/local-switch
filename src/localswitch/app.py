@@ -15,6 +15,7 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
+from typing import Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -79,6 +80,7 @@ class Core:
         self.recent: list[str] = []   # profile ids, last used first
         self.loop: asyncio.AbstractEventLoop | None = None
         self.stopped = threading.Event()
+        self.request_quit: Callable[[], None] | None = None   # set by run_app
 
     # ---------------------------------------------------------------- lifecycle
     @property
@@ -354,7 +356,7 @@ def setup_logging(paths: Paths, verbose: bool) -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
-def run_app(paths: Paths | None = None, *, tray: bool = True, verbose: bool = False) -> int:
+def run_app(paths: Paths | None = None, *, tray: bool = True, verbose: bool = False, open_ui: bool = False) -> int:
     paths = paths or Paths.from_env()
     paths.ensure()
     setup_logging(paths, verbose)
@@ -378,6 +380,7 @@ def run_app(paths: Paths | None = None, *, tray: bool = True, verbose: bool = Fa
     async def main() -> None:
         core = Core(paths)
         core_box["core"] = core
+        core.request_quit = request_stop
         sock = core.bind_socket()
         await core.start()
         server_task = asyncio.create_task(core.serve(sock), name="http")
@@ -421,6 +424,9 @@ def run_app(paths: Paths | None = None, *, tray: bool = True, verbose: bool = Fa
         return 1
 
     core: Core = core_box["core"]
+    if open_ui:
+        with contextlib.suppress(Exception):
+            webbrowser.open(core.ui_url)
     tray_obj = None
     if tray:
         from .tray import Tray

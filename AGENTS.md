@@ -57,7 +57,8 @@ All under `src/localswitch/`:
 | `config.py` | `Settings`, `config.yaml` |
 | `profiles.py` | `Profile` model, `check_profile`, `ProfileStore` |
 | `events.py` | Event types and the bus |
-| `tray.py`, `notify.py`, `autostart.py` | Desktop integration |
+| `tray.py`, `notify.py` | Tray icon, notifications |
+| `autostart.py`, `desktop.py` | Start at login (systemd user service, else XDG entry); application menu entry |
 | `supervisor/supervisor.py` | State machine: load, swap, drain, crash and restart, session log lifecycle |
 | `supervisor/process.py` | Starts and stops the engine's whole process tree |
 | `supervisor/health.py`, `gpu.py` | Readiness and port checks; NVML readings |
@@ -69,6 +70,12 @@ All under `src/localswitch/`:
 | `api/routes.py` | `/ui/api`: the web UI's backend |
 | `api/mcp.py`, `mcp_logs.py`, `downloads.py` | `/mcp` server, log search, expiring download links |
 | `ui/` | Plain HTML, CSS and ES modules; no build step and no dependencies |
+
+`ui/agent-setup.md` is the prompt users paste into their coding agent; `{{BASE}}` becomes the address of the page. Keep it in step with
+the MCP tools and profile fields.
+
+`install.sh` (repo root) installs, updates and removes. It is also shipped inside the package, because the installed copy runs updates.
+[TODO.md](TODO.md) lists known larger gaps, such as other GPUs and distributions.
 
 Tests: `tests/fake_engine.py` imitates both engines (slow loads, crashes, ignored SIGTERM), and `tests/helpers.py` has
 `running(paths)`, which starts a complete app in a temporary folder.
@@ -98,6 +105,9 @@ Tests: `tests/fake_engine.py` imitates both engines (slow loads, crashes, ignore
 - `base_url` maps `0.0.0.0` to loopback. For links handed to a remote client, use the address the request came in on.
 - UI tab changes use `location.replace`, so the tab keeps a single history entry and can close itself when the app quits.
 - Tray menus cannot scroll: the desktop draws them. Keep them short.
+- In an installed copy the code sits in a folder per version. For anything that must survive an update (autostart, menu entry), use
+  `launch_command()`, not `sys.argv[0]`.
+- Tests must never reach the real `systemctl --user`; patch `autostart._systemctl`.
 - `pkill -f` or `pgrep -f` with a pattern that is in your own command line kills your own shell.
 
 ## Style

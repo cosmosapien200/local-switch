@@ -32,6 +32,9 @@ localswitch = "localswitch.__main__:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/localswitch"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"install.sh" = "localswitch/install.sh"   # the installed copy handles updates and removal
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

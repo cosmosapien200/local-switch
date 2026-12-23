@@ -35,7 +35,7 @@ def _api(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
 
 def cmd_run(args) -> int:
     from .app import run_app
-    return run_app(tray=not args.no_tray, verbose=args.verbose)
+    return run_app(tray=not args.no_tray, verbose=args.verbose, open_ui=args.open)
 
 
 def cmd_check(args) -> int:
@@ -105,6 +105,31 @@ def cmd_stop(args) -> int:
         return 1
     print("stopping")
     return 0
+
+
+def cmd_quit(args) -> int:
+    code, data = _api("POST", "/ui/api/quit", {})
+    if code >= 400:
+        print(data.get("error", data), file=sys.stderr)
+        return 1
+    print("quitting")
+    return 0
+
+
+def cmd_menu(args) -> int:
+    from .desktop import disable_menu, enable_menu
+    if args.action == "on":
+        print(f"added to the application menu: {enable_menu()}")
+    else:
+        print(f"removed from the application menu: {disable_menu()}")
+    return 0
+
+
+def cmd_installer(args) -> int:
+    """update and uninstall: done by the installer's launcher before Python starts, so this is another kind of install."""
+    print(f"This copy was not installed with install.sh, so it cannot {args.cmd} itself.\n"
+          "For a git checkout, use `git pull` and restart Local Switch.", file=sys.stderr)
+    return 1
 
 
 def _running() -> bool:
@@ -188,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("run", help="start Local Switch (tray, API and web UI)")
     p.add_argument("--no-tray", action="store_true", help="run without a tray icon")
+    p.add_argument("--open", action="store_true", help="also open the web UI")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_run)
     sub.add_parser("check", help="validate the settings and every profile").set_defaults(fn=cmd_check)
@@ -202,6 +228,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
     p.set_defaults(fn=cmd_delete)
     sub.add_parser("open", help="open the web UI").set_defaults(fn=cmd_open)
+    sub.add_parser("quit", help="stop the engine and quit Local Switch").set_defaults(fn=cmd_quit)
+    p = sub.add_parser("menu", help="add or remove the application menu entry")
+    p.add_argument("action", choices=["on", "off"])
+    p.set_defaults(fn=cmd_menu)
+    sub.add_parser("update", help="install the latest version").set_defaults(fn=cmd_installer)
+    sub.add_parser("uninstall", help="remove Local Switch, keeping profiles and history").set_defaults(fn=cmd_installer)
     p = sub.add_parser("autostart", help="start Local Switch at login")
     p.add_argument("action", choices=["on", "off", "status"])
     p.set_defaults(fn=cmd_autostart)

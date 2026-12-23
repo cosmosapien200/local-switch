@@ -84,6 +84,8 @@ function renderHeader() {
   if (!sel.value && profiles.length) sel.value = profiles[0].id;
   $("switch-btn").disabled = !profiles.length;
   $("stop-btn").disabled = st === "idle";
+  $("quit-btn").hidden = !status.can_quit;
+  $("welcome").hidden = profiles.length > 0 || Object.keys(status.profile_errors || {}).length > 0;
   document.title = st === "idle" ? "Local Switch" : `Local Switch · ${name} ${STATE_TEXT[st] || st}`;
 }
 
@@ -111,6 +113,40 @@ $("switch-btn").onclick = async () => {
 $("stop-btn").onclick = async () => {
   try { await api("POST", "/stop", {}); toast("Stopping…"); } catch (e) { toast(e.message); }
 };
+
+$("quit-btn").onclick = async () => {
+  if (!confirm("Quit Local Switch? This stops the loaded model.")) return;
+  try { await api("POST", "/quit", {}); } catch (e) { toast(e.message); }
+};
+
+// ------------------------------------------------------------------ setup prompt for a coding agent
+async function copyText(text) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const t = document.createElement("textarea");   // pages opened through a LAN address have no clipboard API
+  t.value = text;
+  document.body.append(t);
+  t.select();
+  const ok = document.execCommand("copy");
+  t.remove();
+  if (!ok) throw new Error("copying is blocked");
+}
+
+async function loadAgentSetup() {
+  const r = await fetch("agent-setup.md");
+  if (!r.ok) return;
+  const prompt = (await r.text()).replaceAll("{{BASE}}", location.origin);
+  document.querySelectorAll(".agent-setup").forEach((box) => {
+    box.innerHTML = `<p><b>Paste this prompt into your coding agent</b> (Claude Code, OpenCode, Codex, …) for easier setup. The agent must run on the computer that runs Local Switch.
+        It checks your hardware, asks you a few questions, helps you choose an engine (llama.cpp or Strata) and a model, and creates the profile. It is told to ask before large downloads.</p>
+      <div class="row"><button class="btn primary">Copy setup prompt</button><span class="muted small">Uses the MCP server at <code>${esc(location.origin)}/mcp</code></span></div>
+      <details><summary class="small">Read the prompt</summary><pre class="snippet prompt"></pre></details>`;
+    box.querySelector("pre").textContent = prompt;
+    box.querySelector("button").onclick = async () => {
+      try { await copyText(prompt); toast("Copied. Paste it into your coding agent."); }
+      catch { box.querySelector("details").open = true; toast("Could not copy: select the text below instead."); }
+    };
+  });
+}
 
 // ------------------------------------------------------------------ routing
 const pages = ["live", "history", "profiles", "settings"];
@@ -543,7 +579,7 @@ async function loadProfiles() {
         <div class="spacer"></div>
         <button class="btn small danger" data-act="del" data-id="${esc(p.id)}" ${running ? "disabled title='Stop it first'" : ""}>Delete</button>
       </div></div>`;
-  }).join("") : `<div class="panel empty">No profiles yet. Create one, or drop YAML files into the profiles folder.</div>`;
+  }).join("") : `<div class="panel empty">No profiles yet. Create one, or let your coding agent do it: the Live page has a prompt for it.</div>`;
   $("profile-list").querySelectorAll("button[data-act]").forEach((b) => (b.onclick = () => profileAction(b.dataset.act, b.dataset.id)));
 }
 
@@ -663,6 +699,7 @@ $("ed-save").onclick = async () => {
     renderChecks({ errors: e.data?.errors || [e.message], warnings: e.data?.warnings || [] });
   }
 };
+$("welcome-new").onclick = () => $("new-profile").click();
 $("new-profile").onclick = () => openEditor(null, null);
 
 // ------------------------------------------------------------------ settings page
@@ -747,6 +784,7 @@ $("mcp-save").onclick = async () => {
 // ------------------------------------------------------------------ start
 await refreshStatus();
 route();
+loadAgentSetup();
 loadLive();
 connectEvents();
 connectLogs();

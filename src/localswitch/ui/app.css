@@ -128,3 +128,9 @@ dialog .df { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 1
 .toast.show { opacity: .95; }
 .quit-note { max-width: 420px; margin: 18vh auto; text-align: center; color: var(--text); }
 .quit-note p { color: var(--muted, inherit); }
+
+/* setup prompt for a coding agent */
+.welcome { margin-bottom: 14px; border-color: var(--green); }
+.agent-setup details { margin-top: 10px; }
+.agent-setup summary { cursor: pointer; }
+.snippet.prompt { max-height: 420px; overflow: auto; white-space: pre-wrap; }

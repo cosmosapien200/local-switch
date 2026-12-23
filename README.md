@@ -43,19 +43,32 @@ flowchart LR
 
 ## Install
 
-You need Python 3.11+, [uv](https://docs.astral.sh/uv/), and PyGObject from your system's packages for the tray icon.
-GPU readings need an NVIDIA card.
+For Linux, without root:
 
 ```bash
 git clone https://github.com/cosmosapien200/local-switch.git
 cd local-switch
-uv venv --system-site-packages .venv
-uv pip install -e .
-ln -s "$PWD/.venv/bin/localswitch" ~/.local/bin/localswitch
-localswitch run
+./install.sh
 ```
 
-Then open <http://127.0.0.1:8090/ui/>. To start it at login, run `localswitch autostart on`.
+This adds Local Switch to your application menu, starts it at login (`--no-autostart` to skip that) and puts `localswitch` in
+`~/.local/bin`. You can delete the folder afterwards.
+
+| | |
+|---|---|
+| Update | `localswitch update` |
+| Remove | `localswitch uninstall` (keeps profiles and history) |
+| Repair, after a system Python upgrade | `bash ~/.local/share/localswitch-app/install.sh` |
+
+You need Python 3.11+ and git; [uv](https://docs.astral.sh/uv/) is used when present. The tray icon needs a few system packages, and the
+installer shows the command for Arch, Debian, Ubuntu, Fedora and openSUSE and asks first. Without a tray, as on stock GNOME, use the
+web page. GPU readings need an NVIDIA card. So far it has only been tried on Arch with KDE; see [TODO.md](TODO.md).
+
+## First model
+
+Local Switch does not include an engine or a model. On first start its page offers a **setup prompt for your coding agent**: copy it, paste it into
+Claude Code, OpenCode or another agent on the same machine, and it checks your hardware, asks a few questions, helps you pick llama.cpp or
+Strata with a model that fits, and creates the profile. The prompt is also under Settings, and [here](src/localswitch/ui/agent-setup.md).
 
 ## Add a profile
 
@@ -201,13 +214,16 @@ web UI or MCP. A profile contains a shell command that runs when it is loaded, s
 
 | Command | Does |
 |---|---|
-| `localswitch run` | Start the tray, API and web UI (`--no-tray` for headless) |
+| `localswitch run` | Start the tray, API and web UI (`--no-tray` for headless, `--open` to open the page) |
 | `localswitch swap <id>` | Load a profile |
 | `localswitch stop` | Stop the engine |
 | `localswitch status`, `list` | What is running, all profiles |
 | `localswitch check` | Validate the settings and every profile |
 | `localswitch delete <id>...` | Delete profiles (asks first) |
 | `localswitch open` | Open the web UI |
+| `localswitch quit` | Stop the engine and quit |
+| `localswitch update`, `uninstall` | Update or remove an installed copy |
+| `localswitch menu on\|off` | Application menu entry |
 | `localswitch autostart on\|off` | Start at login |
 
 ## Files
@@ -221,7 +237,9 @@ web UI or MCP. A profile contains a shell command that runs when it is loaded, s
 ## Development
 
 ```bash
+uv venv --system-site-packages .venv
 uv pip install -e '.[test]'
+.venv/bin/localswitch run
 .venv/bin/python -m pytest tests -q    # uses a fake engine: no GPU or model needed
 ```
 

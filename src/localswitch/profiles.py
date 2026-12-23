@@ -24,6 +24,11 @@ RESERVED_IDS = {"none", "last"}
 SHELL_WORDS = {"exec", "env", "cd", "source", ".", "nice", "taskset", "numactl", "time", "export", "set"}
 
 
+def _bash() -> str:
+    default = "/bin/bash"
+    return default if os.path.exists(default) else shutil.which("bash") or default   # NixOS has no /bin/bash
+
+
 class Profile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -142,8 +147,8 @@ class Profile(BaseModel):
             # with ENOEXEC when exec'd directly, so run it with bash instead.
             if os.access(script, os.X_OK) and self._has_shebang(script):
                 return [str(script)]
-            return ["/bin/bash", str(script)]
-        return ["/bin/bash", "-c", self.command]
+            return [_bash(), str(script)]
+        return [_bash(), "-c", self.command]
 
     def to_yaml(self) -> str:
         data = self.model_dump(exclude_none=True)

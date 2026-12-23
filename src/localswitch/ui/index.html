@@ -28,6 +28,12 @@
 
   <!-- ============================================================ LIVE -->
   <section class="page" id="page-live">
+    <div class="panel welcome" id="welcome" hidden>
+      <h2>Welcome to Local Switch</h2>
+      <p>It starts one local model at a time and gives all your apps one address for them. To begin, it needs a <b>profile</b>: the command that starts a model server.</p>
+      <div class="agent-setup"></div>
+      <p>Already have an engine and a model? <button class="btn small" id="welcome-new">Create a profile yourself</button></p>
+    </div>
     <div class="grid c4">
       <div class="panel stat"><div class="label">Profile</div><div class="value" id="st-profile">—</div><div class="sub" id="st-profile-sub"></div></div>
       <div class="panel stat"><div class="label">Requests this session</div><div class="value" id="st-requests">0</div><div class="sub" id="st-errors"></div></div>
@@ -177,7 +183,13 @@
         </div>
       </div>
     </div>
-    <div class="row section"><button class="btn primary" id="settings-save">Save settings</button><span id="settings-msg" class="small"></span></div>
+    <div class="row section"><button class="btn primary" id="settings-save">Save settings</button><span id="settings-msg" class="small"></span>
+      <div class="spacer"></div><button class="btn" id="quit-btn" title="Stops the model and closes Local Switch" hidden>Quit Local Switch</button></div>
+
+    <div class="panel section">
+      <h2>Set up an engine and model with your coding agent</h2>
+      <div class="agent-setup"></div>
+    </div>
 
     <div class="panel section">
       <h2>Connect a client</h2>

@@ -89,6 +89,7 @@ async def status(request: Request) -> Response:
         "settings_error": core.settings_error,
         "base_url": core.settings.base_url,
         "mcp_path": "/mcp",
+        "can_quit": core.request_quit is not None,
         "lan_urls": lan_urls(core.settings),
         "gpu": {"available": bool(core.gpu and core.gpu.available), "error": core.gpu.error if core.gpu else "disabled"},
         "tray": {"available": core.tray_available, "note": core.tray_note},
@@ -119,6 +120,18 @@ async def stop(request: Request) -> Response:
     if (bad := require_json(request)) is not None:
         return bad
     core_of(request).supervisor.stop()
+    return ok({"ok": True}, 202)
+
+
+@router.post("/quit")
+async def quit_app(request: Request) -> Response:
+    """Quit Local Switch, for desktops without a tray."""
+    if (bad := require_json(request)) is not None:
+        return bad
+    core = core_of(request)
+    if core.request_quit is None:
+        return err(503, "this instance cannot be quit from here")
+    core.request_quit()
     return ok({"ok": True}, 202)
 
 
@@ -307,7 +320,7 @@ async def put_autostart(request: Request) -> Response:
     if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
         return err(400, "'enabled' (true/false) is required")
     try:
-        path = enable_autostart() if body["enabled"] else disable_autostart()
+        path = await asyncio.to_thread(enable_autostart if body["enabled"] else disable_autostart)
     except OSError as e:
         return err(500, str(e))
     return ok({"ok": True, "enabled": body["enabled"], "path": str(path)})

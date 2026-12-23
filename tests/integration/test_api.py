@@ -388,3 +388,18 @@ async def test_video_needs_a_video_profile_and_is_expanded(paths):
         assert h.sup.state.value == "idle"
         r = await h.client.post("/v1/chat/completions", json={"model": "seer", "max_tokens": 2, "messages": [{"role": "user", "content": [part]}]})
         assert r.status_code == 200, r.text
+
+
+async def test_quit_and_agent_prompt(paths):
+    write_settings(paths)
+    async with running(paths) as h:
+        assert (await h.client.get("/ui/api/status")).json()["can_quit"] is False
+        assert (await h.client.post("/ui/api/quit", json={})).status_code == 503   # not started by run_app
+        asked = []
+        h.core.request_quit = lambda: asked.append(1)
+        assert (await h.client.get("/ui/api/status")).json()["can_quit"] is True
+        assert (await h.client.post("/ui/api/quit", content=b"{}")).status_code == 415 and not asked   # not from another website's form
+        assert (await h.client.post("/ui/api/quit", json={})).status_code == 202 and asked
+        text = (await h.client.get("/ui/agent-setup.md")).text
+        for name in (t["name"] for t in (await h.client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).json()["result"]["tools"]):
+            assert f"`{name}`" in text   # the prompt lists the tools that exist

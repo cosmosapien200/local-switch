@@ -164,6 +164,10 @@ async def test_crash_mid_stream_then_one_automatic_restart(paths):
         r = await h.chat("alpha", stream=True)
         assert r.status_code == 200
         assert '"error"' in r.text and r.text.rstrip().endswith("[DONE]")
+        for _ in range(100):   # the state stays "ready" until the exit is noticed, which takes longer on Python 3.11
+            if h.types("EngineStopped"):
+                break
+            await asyncio.sleep(0.02)
         await h.wait_state("ready", "alpha", timeout=20)
         crashes = [e for e in h.types("EngineStopped") if e.reason == "crash"]
         assert len(crashes) == 1 and crashes[0].will_restart
